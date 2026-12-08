@@ -1,0 +1,955 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>연구 품질 향상을 위한 AI 에이전트 활용</title>
+<!-- 글꼴: 온라인이면 Noto Sans KR, 오프라인·CDN 차단이면 맑은 고딕으로 대체(배치는 두 글꼴 모두에서 확인) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>[hidden]{display:none!important}img{max-width:100%}</style>
+<style>
+/* 틀: ALRIS 최종연구심의회 발표(burn001/alris-final-review-2026)의 관제실 틀을 그대로 씀
+   1280×720 원판을 화면에 맞춰 키움 · 프로젝터용으로 글자 크기만 키움 */
+:root {
+  color-scheme: dark;
+  --void: #05090f; --bg0: #0a1424; --bg1: #17305a;
+  --ink: #eef4fb; --mu: #b4c5de; --mu2: #93a7c6; --dim: #6f83a3;
+  --line: #2a4268; --panel: rgba(17, 31, 54, .86); --panel2: rgba(24, 44, 76, .75);
+  --cy: #4fd1e8; --cy2: #1e4f7a; --ok: #4fd1e8; --warn: #f4b740; --bad: #ff7a66; --gr: #5fe0a0;
+  --f-ui: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; --f-mono: "JetBrains Mono", Consolas, monospace;
+}
+html, body { height: 100%; }
+body { background: var(--void); color: var(--ink); font-family: var(--f-ui); margin: 0; word-break: keep-all; }
+.page { min-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding-block: 14px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+#deck { position: relative; width: 100%; flex: 1 1 auto; display: flex; align-items: center; justify-content: center; min-height: 0; }
+#deck:fullscreen { background: #000; padding: 0; }
+#stage { position: relative; overflow: hidden; border-radius: 8px; box-shadow: 0 24px 70px rgba(0,0,0,.6); max-width: 100%; }
+#deck:fullscreen #stage { border-radius: 0; box-shadow: none; }
+#canvas { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; font-size: 13px; color: var(--mu); max-width: 100%; }
+.ctl button { font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 6px; border: 1px solid #2b3f60; background: #111c2e; color: var(--ink); cursor: pointer; }
+.ctl button:hover { border-color: var(--cy); }
+.ctl button[aria-pressed="true"] { background: #0f3a4a; border-color: var(--cy); color: var(--cy); }
+.ctl button:focus-visible, a:focus-visible { outline: 2px solid var(--cy); outline-offset: 2px; }
+.ctl .pos { font-family: var(--f-mono); min-width: 74px; text-align: center; }
+.ctl .hint { color: var(--dim); font-size: 12px; }
+@media (max-width: 600px) { .ctl .hint { display: none; } }
+/* ── 장면 공통 ── */
+.slide { position: absolute; inset: 0; width: 1280px; height: 720px; overflow: hidden; box-sizing: border-box;
+  background: radial-gradient(ellipse at 72% -8%, var(--bg1) 0%, var(--bg0) 58%); color: var(--ink); font-family: var(--f-ui); }
+.slide * { box-sizing: border-box; }
+.slide::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(79,209,232,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(79,209,232,.045) 1px, transparent 1px); background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 85%); }
+.slide.ch { background: radial-gradient(ellipse at 20% 50%, #123a5e 0%, #071020 62%); }
+.mono { font-family: var(--f-mono); }
+.num { font-variant-numeric: tabular-nums; }
+.glow { text-shadow: 0 0 16px rgba(79,209,232,.55); }
+.cy { color: var(--cy); } .mu { color: var(--mu); } .mu2 { color: var(--mu2); } .warn { color: var(--warn); } .bad { color: var(--bad); } .gr { color: var(--gr); }
+.pn { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.pn.rel { position: relative; }
+.hd { position: absolute; left: 60px; right: 60px; top: 28px; display: flex; align-items: center; gap: 16px; }
+.hd .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--cy); box-shadow: 0 0 12px var(--cy); flex: none; }
+.hd .eb { font: 700 16px var(--f-ui); color: var(--cy); letter-spacing: .06em; }
+.hd .t { font-size: 36px; font-weight: 900; line-height: 1.25; margin-top: 2px; letter-spacing: -.015em; }
+.hd .ref { margin-left: auto; align-self: flex-start; margin-top: 4px; }
+body.crc .hd .ref { margin-top: 34px; }
+.hd .ref { font: 700 15px var(--f-ui); color: var(--mu2); white-space: nowrap; }
+.lab { font: 700 17px var(--f-ui); color: var(--cy); letter-spacing: .04em; }
+.note { position: absolute; left: 60px; right: 60px; display: flex; gap: 16px; align-items: baseline; border-top: 1px dashed #335789; padding-top: 12px; font-size: 21px; line-height: 1.5; color: #d2deee; }
+.note .k { font: 700 16px var(--f-ui); color: var(--cy); letter-spacing: .04em; flex: none; }
+ul.li { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+ul.li li { position: relative; padding-left: 22px; font-size: 23px; line-height: 1.45; color: #dfe8f4; }
+ul.li li::before { content: ""; position: absolute; left: 0; top: .6em; width: 9px; height: 9px; border-radius: 2px; background: var(--cy); box-shadow: 0 0 6px var(--cy); }
+ul.li.w li::before { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+ul.li.b li::before { background: var(--bad); box-shadow: 0 0 6px var(--bad); }
+.chip { display: inline-block; font-size: 17px; font-weight: 700; padding: 4px 14px; border-radius: 999px; border: 1px solid currentColor; }
+.tag { display: inline-block; font: 700 15px var(--f-mono); padding: 3px 10px; border-radius: 5px; background: rgba(79,209,232,.14); color: var(--cy); border: 1px solid rgba(79,209,232,.5); vertical-align: middle; }
+.keymsg { position: absolute; left: 60px; right: 60px; font-size: 27px; font-weight: 700; line-height: 1.45; border-left: 5px solid var(--cy); padding: 8px 0 8px 24px; background: linear-gradient(90deg, rgba(79,209,232,.14), transparent 75%); }
+.shot { background: #fff; border-radius: 8px; border: 1px solid var(--line); overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.shot img { display: block; width: 100%; }
+.cap { font-size: 17px; color: var(--mu); margin-top: 8px; line-height: 1.4; }
+/* 지시(프롬프트) 상자 */
+.pbox { position: absolute; border-radius: 12px; border: 1px solid rgba(79,209,232,.45); background: rgba(8, 22, 40, .92); box-shadow: 0 0 26px rgba(79,209,232,.12); padding: 18px 24px 18px; }
+.pbox .pl { display: flex; align-items: center; gap: 10px; font: 700 17px var(--f-ui); color: var(--cy); margin-bottom: 10px; }
+.pbox .pl i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--cy); color: #04121e; font-size: 16px; }
+.pbox .pt { font-size: 23px; line-height: 1.62; color: #eef4fb; }
+.pbox .pt b { color: var(--warn); font-weight: 700; }
+.pbox .pt .r { display: block; padding-left: 1.1em; text-indent: -1.1em; }
+/* 워크플로 그림 */
+.wf-row { position: absolute; left: 60px; right: 60px; display: flex; align-items: stretch; gap: 0; }
+.wf-lab { flex: none; width: 112px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 900; border-radius: 10px 0 0 10px; }
+.wf-items { flex: 1; display: flex; gap: 12px; padding: 12px 14px; border-radius: 0 10px 10px 0; flex-wrap: nowrap; }
+.wf-in .wf-lab { background: rgba(244,183,64,.18); color: var(--warn); border: 1.5px solid rgba(244,183,64,.7); border-right: 0; }
+.wf-in .wf-items { border: 1.5px solid rgba(244,183,64,.7); background: rgba(244,183,64,.05); }
+.wf-out .wf-lab { background: rgba(95,224,160,.16); color: var(--gr); border: 1.5px solid rgba(95,224,160,.7); border-right: 0; }
+.wf-out .wf-items { border: 1.5px solid rgba(95,224,160,.7); background: rgba(95,224,160,.05); }
+.wf-chip { flex: 1; font-size: 20px; line-height: 1.35; padding: 8px 12px; border-radius: 7px; background: rgba(10,20,36,.75); border: 1px solid var(--line); display: flex; align-items: center; }
+.wf-steps { position: absolute; left: 60px; right: 60px; display: flex; align-items: stretch; }
+.wf-step { flex: 1; min-width: 0; border: 1.5px solid var(--cy); border-radius: 10px; background: var(--bg0); box-shadow: 0 0 16px rgba(79,209,232,.18); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.wf-step .n { font: 700 16px var(--f-mono); color: var(--cy); }
+.wf-step .tt { font-size: 23px; font-weight: 900; line-height: 1.25; }
+.wf-step .dd { font-size: 20px; line-height: 1.4; color: var(--mu); }
+.wf-step .sub2 { border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; background: rgba(79,209,232,.07); }
+.wf-step .sub2 b { display: block; font-size: 19px; }
+.wf-step .sub2 span { font-size: 17.5px; color: var(--mu); line-height: 1.35; display: block; }
+.wf-arr { flex: none; width: 30px; display: flex; align-items: center; justify-content: center; color: var(--cy); font-size: 26px; font-weight: 900; }
+.wf-down { position: absolute; left: 0; right: 0; text-align: center; color: var(--mu2); font-size: 26px; line-height: 1; }
+
+/* 상시 겹 · 진행 바, 꼬리말, 자막 */
+#hud { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+#prog { position: absolute; left: 0; right: 0; top: 0; height: 6px; display: flex; gap: 3px; pointer-events: auto; }
+#prog .seg { position: relative; height: 100%; background: rgba(79,209,232,.14); cursor: pointer; }
+#prog .seg i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--cy); box-shadow: 0 0 8px var(--cy); transition: width .5s ease; }
+#ft { position: absolute; left: 60px; right: 60px; bottom: 14px; display: flex; justify-content: space-between; font: 500 15px var(--f-ui); color: var(--mu2); }
+#ft .c { color: var(--mu2); }
+#ftn { font-family: var(--f-mono); font-weight: 700; color: var(--mu); }
+#sub { position: absolute; left: 120px; right: 120px; bottom: 46px; display: flex; justify-content: center; }
+#sub span { display: inline-block; max-width: 1040px; text-align: center; font-size: 25px; font-weight: 500; line-height: 1.45; color: #fff;
+  background: rgba(3, 8, 16, .88); border: 1px solid rgba(79,209,232,.25); padding: 8px 20px; border-radius: 6px; text-wrap: balance; word-break: keep-all;
+  animation: subIn .35s ease both; }
+@keyframes subIn { from { opacity: 0; transform: translateY(8px); } }
+
+/* 장면 전환 */
+.slide.enter { animation: enter .6s cubic-bezier(.2,.7,.2,1) both; }
+.slide.leave { animation: leave .45s ease both; z-index: 2; }
+@keyframes enter { from { opacity: 0; transform: scale(1.025); filter: blur(6px); } }
+@keyframes leave { to { opacity: 0; transform: scale(.985); filter: blur(4px); } }
+
+/* 효과: .play가 걸린 동안만 돎. 걸리지 않은 상태가 곧 완성된 정지 화면 */
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes draw { from { stroke-dashoffset: var(--len, 2000); } }
+@keyframes pulse { 0%,100% { opacity: .35; transform: scale(1); } 50% { opacity: 1; transform: scale(1.6); } }
+@keyframes wipe { from { clip-path: inset(0 100% 0 0); } }
+@keyframes pop { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.06); } }
+@keyframes sweep { to { transform: rotate(360deg); } }
+.play .a-rise { animation: rise .7s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0s); }
+.play .a-fade { animation: fade .8s ease both; animation-delay: var(--d, 0s); }
+.play .a-grow { transform-origin: left center; animation: grow 1.1s cubic-bezier(.2,.7,.2,1) both; animation-delay: var(--d, 0s); }
+.play .a-draw { stroke-dasharray: var(--len, 2000); animation: draw 1.4s ease both; animation-delay: var(--d, 0s); }
+.play .a-wipe { animation: wipe .9s cubic-bezier(.6,0,.2,1) both; animation-delay: var(--d, 0s); }
+.play .a-pop { animation: pop .55s cubic-bezier(.3,1.3,.5,1) both; animation-delay: var(--d, 0s); }
+.a-pulse { animation: pulse 2.4s ease-in-out infinite; }
+.lpdot { transform-origin: 250px 230px; animation: sweep 6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .play *, .slide.enter, .slide.leave, .a-pulse, .lpdot, #sub span { animation: none !important; } }
+
+.lnk { font: 700 16px var(--f-ui); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--cy); background: rgba(79,209,232,.12); color: var(--cy); cursor: pointer; text-decoration: none; }
+.lnk:hover { background: rgba(79,209,232,.25); }
+.slide a { color: inherit; }
+.slide a.cy { color: var(--cy); }
+</style>
+<style>
+.who { display: inline-block; font: 700 14px var(--f-ui); padding: 1px 9px; border: 1px solid currentColor; border-radius: 999px; margin-left: 8px; vertical-align: 2px; letter-spacing: 0; }
+.pbox.pr .pt { font-size: 18.5px; line-height: 1.5; }
+.pbox.big .pt { font-size: 28px; line-height: 1.6; }
+.pbox.big .pt .r { padding-left: 1.05em; text-indent: -1.05em; }
+.addr { display: flex; align-items: center; gap: 14px; background: #f4f8fc; border-radius: 999px; padding: 12px 26px; color: #0a1424; box-shadow: inset 0 0 0 3px rgba(79,209,232,.9), 0 0 24px rgba(79,209,232,.35); }
+.addr .ic { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 3px solid #5a6b85; position: relative; }
+.addr .ic::after { content: ""; position: absolute; width: 11px; height: 3px; background: #5a6b85; right: -9px; bottom: -4px; transform: rotate(45deg); border-radius: 2px; }
+.addr .u { font-family: var(--f-mono); font-weight: 700; letter-spacing: -.01em; white-space: nowrap; }
+.cutmark { position: absolute; left: 50%; transform: translateX(-50%); top: 10px; white-space: nowrap; z-index: 4; display: none; font: 700 13px var(--f-ui); color: var(--warn); background: rgba(40,30,8,.85); border: 1px solid rgba(244,183,64,.6); border-radius: 5px; padding: 2px 8px; }
+body.pres .cutmark { display: block; }
+.bar { height: 20px; border-radius: 4px; }
+#tt { position: absolute; inset: 0; z-index: 8; display: none; background: radial-gradient(ellipse at 72% -8%, #13284a 0%, #070e1a 60%); color: var(--ink); font-family: var(--f-ui); }
+#tt.on { display: block; }
+#tt table { border-collapse: collapse; width: 100%; }
+#tt td, #tt th { text-align: left; padding: 5px 8px; border-bottom: 1px solid #22385a; font-size: 17px; line-height: 1.35; vertical-align: top; }
+#tt th { font-size: 14px; color: var(--cy); font-weight: 700; }
+#tt td.t { font-family: var(--f-mono); color: var(--cy); white-space: nowrap; }
+#tt td.m, #tt td.n { font-family: var(--f-mono); color: var(--mu2); white-space: nowrap; font-size: 15px; }
+#tt tr.cut td:nth-child(2) b { color: var(--warn); }
+/* 팀원이 동시에 일하는 부분(∥ 동시에) */
+.par-b { display: inline-block; font: 700 14px var(--f-ui); color: #04121e; background: var(--cy); border-radius: 999px; padding: 2px 10px; box-shadow: 0 0 12px rgba(79,209,232,.5); white-space: nowrap; letter-spacing: 0; vertical-align: 2px; }
+.wf-step.par { border-width: 2px; box-shadow: 0 0 22px rgba(79,209,232,.3); }
+.wf-step .sub2.lane { position: relative; border-left: 5px solid var(--cy); padding: 4px 26px 4px 10px; }
+.wf-step .sub2.lane::after { content: "∥"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); font: 700 16px var(--f-mono); color: var(--cy); }
+/* 화면 사진 칸(.a4slot.shot) */
+.a4slot { position: absolute; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: rgba(8,22,40,.92); }
+.a4slot.shot img { width: 100%; height: 100%; object-fit: contain; }
+.a4slot .ph { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--mu); padding: 30px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(79,209,232,.10), transparent 70%); }
+#pAct { position: relative; width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; font: 600 13px var(--f-ui); color: var(--mu); min-height: 38px; }
+#pAct .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+#pAct .ab { font: 700 15px var(--f-ui); padding: 8px 16px; border-radius: 8px; border: 1.5px solid var(--cy); background: #0f3a4a; color: var(--ink); cursor: pointer; white-space: nowrap; }
+#pAct .ab:hover:not(:disabled) { background: #14536a; }
+#pAct .ab:disabled { opacity: .55; cursor: default; }
+#pAct .ab.run { border-color: var(--cy); background: #0d2c3a; color: var(--cy); }
+#pAct .ab.done { border-color: var(--gr); background: #0e2a22; color: var(--gr); }
+#pAct .ab.sub { border-color: #2b3f60; background: #111c2e; font-weight: 600; }
+#pAct .an { color: var(--warn); font-size: 13px; }
+#cdChip { display: flex; align-items: center; gap: 6px; max-width: 100%; font: 600 12px var(--f-ui); color: var(--mu); background: #0a1322; border: 1px solid #2b3f60; border-radius: 999px; padding: 4px 6px 4px 10px; }
+#cdChip i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+#cdChip.on i { background: var(--gr); box-shadow: 0 0 6px var(--gr); }
+#cdChip.busy i { background: var(--cy); box-shadow: 0 0 6px var(--cy); animation: cdb 1s infinite; }
+#cdChip.off i { background: var(--bad); }
+@keyframes cdb { 50% { opacity: .3; } }
+#cdChip .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
+#cdChip button { font: 600 11px var(--f-ui); padding: 1px 8px; border-radius: 999px; border: 1px solid #2b3f60; background: transparent; color: var(--mu2); cursor: pointer; flex: none; }
+#cdChip button:hover { border-color: var(--cy); color: var(--ink); }
+#deck:fullscreen #pAct { position: absolute; left: 0; right: 0; bottom: 8px; width: auto; z-index: 20; opacity: .3; transition: opacity .2s; }
+#deck:fullscreen #pAct:hover { opacity: 1; }
+#cdPick { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 6px); z-index: 50; width: 380px; max-width: 92vw; max-height: 60vh; overflow: auto; display: none; background: rgba(8,16,28,.98); border: 1px solid #2b3f60; border-radius: 10px; padding: 8px; font: 500 13px var(--f-ui); color: var(--ink); box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+#cdPick.on { display: block; }
+#cdPick .h { font-size: 12px; color: var(--mu2); margin: 0 4px 6px; }
+#cdPick button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; cursor: pointer; }
+#cdPick button:hover { background: #142238; border-color: #2b3f60; }
+#cdPick button.cur { border-color: var(--cy); }
+#cdPick button small { color: var(--mu2); margin-left: 6px; }
+#cdPick button em { font-style: normal; color: var(--dim); margin-right: 6px; font-family: var(--f-mono); }
+</style>
+<style>
+/* 서울연구원 특강 덱 추가분(2026-12-08) */
+/* AI 작업 화면 링크(시연 장 머리 오른쪽) */
+.a4d { display: inline-flex; align-items: center; gap: 8px; font: 700 16px var(--f-ui); padding: 7px 14px; border-radius: 999px; border: 1.5px solid var(--cy); background: rgba(79,209,232,.14); color: var(--cy) !important; text-decoration: none; white-space: nowrap; pointer-events: auto; }
+.a4d i { width: 9px; height: 9px; border-radius: 50%; background: var(--gr); box-shadow: 0 0 8px var(--gr); flex: none; }
+.a4d:hover { background: rgba(79,209,232,.28); }
+.a4d.off { border-style: dashed; border-color: #4a6286; color: var(--mu2) !important; background: rgba(17,31,54,.6); cursor: default; }
+.a4d.off i { background: var(--dim); box-shadow: none; }
+.hd .ref { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.qa { font: 700 13px var(--f-ui); color: var(--warn); border: 1px solid rgba(244,183,64,.55); background: rgba(40,30,8,.6); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+/* 결과 그림 자리: 그림 파일이 있으면 그림, 없으면 자리 표시 */
+.a4slot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #0a1424; }
+.a4slot .ph b { font-size: 24px; color: var(--ink); }
+.a4slot .ph .fn { font: 700 17px var(--f-mono); color: var(--cy); margin-top: 10px; }
+.a4slot .ph .w { font-size: 17px; color: var(--mu2); margin-top: 8px; }
+.a4slot .ph { border: 2px dashed rgba(79,209,232,.35); border-radius: 10px; }
+/* 표(틀리는 곳 · 점검표) */
+.tb { border-collapse: collapse; width: 100%; }
+.tb th { font: 700 16px var(--f-ui); color: var(--cy); text-align: left; padding: 8px 12px; border-bottom: 1.5px solid var(--cy); letter-spacing: .03em; }
+.tb td { font-size: 19.5px; line-height: 1.4; padding: 8px 12px; border-bottom: 1px solid #263d61; vertical-align: top; color: #e3ebf6; }
+.tb td.g { font-weight: 900; color: var(--ink); white-space: nowrap; }
+.tb td.bx { width: 44px; text-align: center; font-size: 22px; color: var(--mu2); }
+/* 오늘의 흐름 */
+.flow { position: absolute; left: 60px; right: 60px; display: grid; gap: 10px; }
+.flow .c { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.flow .c .t { font: 700 15px var(--f-mono); color: var(--mu2); }
+.flow .c .n { font-size: 21px; font-weight: 900; margin-top: 2px; line-height: 1.3; }
+.flow .c .s { font-size: 16.5px; color: var(--mu); margin-top: 3px; line-height: 1.35; }
+.flow .c.demo { border-color: var(--cy); box-shadow: 0 0 16px rgba(79,209,232,.16); }
+.flow .c.demo .t { color: var(--cy); }
+.flow .c.br { background: rgba(17,31,54,.45); border-style: dashed; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="deck">
+    <div id="stage" aria-live="polite"><div id="canvas"><div id="layer"></div>
+      <div id="hud"><div id="prog"></div><div id="ft"><span id="ftl"></span><span class="c" id="ftc"></span><span id="ftn"></span></div></div>
+      <div id="tt" aria-hidden="true"></div>
+    </div></div>
+  </div>
+  <div class="ctl" role="toolbar" aria-label="발표 조작">
+    <button id="bPrev" type="button" aria-label="이전 장면">← 이전</button>
+    <span class="pos" id="pos"></span>
+    <button id="bNext" type="button" aria-label="다음 장면">다음 →</button>
+    <button id="bReplay" type="button">효과 다시 보기</button>
+    <button id="bFull" type="button">전체 화면</button>
+    <span class="hint">← → 넘기기 · R 효과 · F 전체 화면</span>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════════════════════════
+   서울연구원 전문가 특강 「연구 품질 향상을 위한 AI 에이전트 활용」
+   2026. 12. 11.(금) 10:00~12:00 · 조상규(건축공간연구원)
+   틀: 공주 새일센터 강의 덱(26.11.10. 강의…/v2_에이전트강의/slides/index.html)의 관제실 틀을 복사해 고침.
+   뺀 것: 강의실 연동 · 투표 · QR 입장 · 실습 허브 · 결과 공개 장 · 따라가기(?follow) · 사이드바 · Agent4D 장 · ALRIS 리플레이.
+   남긴 것: 장 함수(hd · chCard · wf · sp · side) · 발표자 줄임 표시 P · 시간표 T · 발표자 단추 줄([▶ 실행])과 러너 연결.
+
+   ── 설정(한 곳) ──
+   1) AI 작업 화면 링크: 아래 A4D_URL 에 넣거나, 덱 주소 끝에 #a4d=<주소> 를 붙여 한 번 열면 이 브라우저에 저장(주소창에서 지움).
+      우선순위: 브라우저에 저장한 값 → A4D_URL. 지우기: #a4d=off. 둘 다 비면 '링크 준비 중' 표시.
+   2) 발표자 키: #key=<발표자 키> 로 한 번 열면 저장 → 시연 장 아래에 [▶ 실행] 단추 줄이 생김. 키가 없으면 단추 줄을 만들지 않음. 지우기: #key=off
+   3) 러너: 이 PC http://localhost:8790/health → 안 되면 RUNNER_REG_API/runner-url(발표자 키)의 터널 주소 + X-Presenter-Key.
+      단추가 부르는 진행기 단계 이름: seoul-d · seoul-a · seoul-v·v2·v3 · seoul-b·b2 · seoul-c (러너 대본 = 특강 폴더 runner/script.json)
+   발표자 키: P 줄임 표시(⏱) 켜기·끄기(주소 끝 ?p 로도 켬) · T 시간표 · Shift+N 진행기 단계 고르기(키가 있을 때)
+   ════════════════════════════════════════════════════════════ */
+const A4D_URL = "";   // ← AI 작업 화면 링크(비워 두면 '링크 준비 중')
+const RUNNER_REG_API = "https://ai-agent-gongju.pages.dev/api";   // 러너 터널 주소 등록처(공주 강의 때 쓰던 곳) — 12.09. 등록·조회 동작 확인. 러너는 원격 출처 burn001.github.io·ai-agent-gongju.pages.dev 만 받음
+const LS = "seoulDeck.";
+const DAY = "2026. 12. 11.(금)";
+
+function lsGet(k) { try { return localStorage.getItem(LS + k); } catch (e) { return null; } }
+function lsSet(k, v) { try { if (v === null) localStorage.removeItem(LS + k); else localStorage.setItem(LS + k, v); } catch (e) {} }
+(function takeHash() {
+  const h = location.hash.replace(/^#/, ""); if (!/(^|&)(key|a4d)=/.test(h)) return;
+  const keep = [];
+  h.split("&").forEach((kv) => {
+    const i = kv.indexOf("="), k = i < 0 ? kv : kv.slice(0, i), v = i < 0 ? "" : kv.slice(i + 1);
+    let dv = v; try { dv = decodeURIComponent(v); } catch (e) {}
+    if (k === "key") lsSet("pkey", dv && dv !== "off" ? dv : null);
+    else if (k === "a4d") lsSet("a4d", dv && dv !== "off" && /^https?:\/\//.test(dv) ? dv : null);
+    else if (kv) keep.push(kv);
+  });
+  try { history.replaceState(null, "", location.pathname + location.search + (keep.length ? "#" + keep.join("&") : "")); } catch (e) { location.hash = keep.join("&"); }
+})();
+const crKey = lsGet("pkey");
+const a4dUrl = () => lsGet("a4d") || A4D_URL || "";
+
+const escA = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const lk = (u, t, st) => `<a class="lk" href="${escA(u)}" target="_blank" rel="noopener"${st ? ` style="${st}"` : ""}>${t || u}</a>`;
+/* AI 작업 화면 링크 — 주소는 화면에 찍지 않고 단추 글만 */
+function a4dLink() {
+  const u = a4dUrl();
+  return u ? `<a class="a4d" href="${escA(u)}" target="_blank" rel="noopener" title="AI 작업 화면(새 창)"><i></i>AI 작업 화면 열기 ↗</a>`
+    : `<span class="a4d off" title="링크 주소는 덱 설정 A4D_URL 또는 #a4d= 로 넣음"><i></i>AI 작업 화면 · 링크 준비 중</span>`;
+}
+/* 결과 그림 자리: assets/<파일> 이 있으면 그림, 없으면 자리 표시 */
+function slot(file, what, st) {
+  return `<div class="a4slot a-rise" ${d(.2)} style="${st}"><div class="ph"><b>결과 그림 자리 · ${what}</b><span class="fn">assets/${file}</span><span class="w">시연 결과 화면을 이 이름으로 넣으면 표시됨</span></div><img src="assets/${file}" alt="${escA(what)}" onerror="this.remove()"></div>`;
+}
+
+const CH = ["1. 열기", "2. 강사 · ALRIS", "3. 챗봇과 에이전트, 연구 품질", "4. 법령 근거(시연 A)", "5. 연구용 도식(시연 V)", "6. 한남3구역 재현(시연 B)", "쉬는 시간", "7. 검증(시연 C)", "8. 리서치 결과(시연 D)", "9. 정리"];
+const CUT1 = "① 늦으면 ALRIS 5분 — 배운 세 가지만", CUT2 = "② 늦으면 시연 D 결과 화면 1장만", CUT3 = "③ 늦으면 국회 개정안 부분 뺌";
+const d = (s) => `data-d="${(+s).toFixed(2)}"`;
+function hd(s, title) {
+  return `<div class="hd"><span class="dot a-pulse"></span><div><div class="eb">${s.eb || CH[s.ch]}</div><div class="t a-rise" ${d(.05)}>${title}</div></div><span class="ref">${s.a4d ? a4dLink() : (s.ref || "")}${s.run ? `<span class="qa">실행 중 · 자유 질문</span>` : ""}</span></div>`;
+}
+function chCard(no, label, title, items, a4d) {
+  return () => `<div class="slide ch">
+    <div class="a-fade" ${d(.05)} style="position:absolute;left:120px;top:190px;font-size:22px;font-weight:700;letter-spacing:.2em;color:var(--cy)">${label}</div>
+    <div class="a-wipe" ${d(.2)} style="position:absolute;left:116px;top:228px;font-size:68px;font-weight:900;letter-spacing:-.02em;line-height:1.2;white-space:nowrap">${title}</div>
+    <div class="a-grow" ${d(.6)} style="position:absolute;left:120px;top:344px;width:220px;height:4px;background:var(--cy);box-shadow:0 0 12px var(--cy)"></div>
+    <div style="position:absolute;left:120px;top:378px;display:flex;flex-direction:column;gap:14px">${items.map((t, i) => `<div class="a-rise" ${d(.8 + i * .12)} style="font-size:27px;color:var(--mu)"><span class="mono cy" style="font-size:19px;margin-right:16px">${i + 1}</span>${t}</div>`).join("")}</div>
+    <div class="mono a-fade" ${d(.3)} style="position:absolute;right:100px;top:130px;font-size:300px;font-weight:700;color:rgba(79,209,232,.08);line-height:1">${no}</div>
+    ${a4d ? `<div class="a-fade" ${d(1.2)} style="position:absolute;left:120px;top:600px">${a4dLink()}</div>` : ""}
+  </div>`;
+}
+/* 일하는 순서 그림: 입력 → 단계들 → 결과물. 단계마다 누가 하는지(who) 표시 */
+const WHO = { ai: ["AI가 판단", "var(--cy)"], prog: ["프로그램", "var(--gr)"], chk: ["검사 담당", "var(--warn)"], chkai: ["검사 팀원(AI)", "var(--warn)"], run: ["자동", "var(--mu2)"] };
+function wf(o) {
+  const yIn = o.yIn || 120, hIn = o.hIn || 88, ySt = yIn + hIn + 34, hSt = o.hSt || 230, yOut = ySt + hSt + 34, hOut = o.hOut || 88;
+  const steps = o.steps.map((st, i) => {
+    const body = st.par ? st.par.map((p) => `<div class="sub2 lane"><b>${p[0]}</b><span>${p[1]}</span></div>`).join("") : `<div class="dd">${st.d}</div>`;
+    const w = st.who ? `<span class="who" style="color:${WHO[st.who][1]}">${WHO[st.who][0]}</span>` : "";
+    const pb = st.par ? ` <span class="par-b">∥ 동시에${st.team ? ` · 팀원 ${st.par.length}명` : ""}</span>` : "";
+    const chk = st.who === "chk" || st.who === "chkai";
+    return (i ? `<div class="wf-arr a-fade" ${d(.5 + i * .18)}>▶</div>` : "") + `<div class="wf-step${st.par ? " par" : ""} a-pop" ${d(.4 + i * .18)} style="${st.w ? `flex:${st.w};` : ""}${chk ? "border-color:var(--warn);box-shadow:0 0 16px rgba(244,183,64,.2)" : ""}"><div class="n">${String(i + 1).padStart(2, "0")}${w}${pb}</div><div class="tt">${st.t}</div>${body}</div>`;
+  }).join("");
+  return `<div class="wf-row wf-in a-rise" ${d(.15)} style="top:${yIn}px;height:${hIn}px"><div class="wf-lab">입력</div><div class="wf-items">${o.inputs.map((x) => `<div class="wf-chip"><span>${x}</span></div>`).join("")}</div></div>
+  <div class="wf-down a-fade" ${d(.3)} style="top:${yIn + hIn + 4}px">▼</div>
+  <div class="wf-steps" style="top:${ySt}px;height:${hSt}px">${steps}</div>
+  <div class="wf-down a-fade" ${d(1.3)} style="top:${ySt + hSt + 4}px">▼</div>
+  <div class="wf-row wf-out a-rise" ${d(1.4)} style="top:${yOut}px;height:${hOut}px"><div class="wf-lab">결과물</div><div class="wf-items">${o.outputs.map((x) => `<div class="wf-chip"><span>${x}</span></div>`).join("")}</div></div>`;
+}
+function pbox(label, lines, style, big) {
+  return `<div class="pbox${big ? " big" : ""} a-rise" ${d(.35)} style="${style}"><div class="pl"><i>▸</i>${label}</div><div class="pt">${lines.map((l) => `<span class="r">${l}</span>`).join("")}</div></div>`;
+}
+/* 상황 한 줄 + 발표용 지시(크게) */
+function sp(s, o) {
+  return `<div class="slide">${hd(s, o.title)}
+  <div class="pn a-rise" ${d(.15)} style="left:60px;right:60px;top:116px;padding:14px 24px;display:flex;gap:20px;align-items:baseline"><span class="lab" style="flex:none">상황</span><span style="font-size:22px;line-height:1.5;color:#e3ebf6">${o.sit}</span></div>
+  ${pbox(o.label || "발표용 지시 — 이 글을 그대로 맡김", o.lines, `left:60px;right:60px;top:${o.top || 222}px;padding-bottom:22px`, true)}
+  ${o.note ? `<div class="note a-fade" ${d(.9)} style="top:${o.noteTop || 616}px;font-size:19px"><span class="k">${o.k || "메모"}</span><span>${o.note}</span></div>` : ""}
+  </div>`;
+}
+/* 결과 화면 오른쪽 정보 칸 */
+function side(items) {
+  return items.map((x, i) => `<div class="pn rel a-rise" ${d(.35 + i * .12)} style="padding:12px 18px;${x.c ? `border-color:${x.c};` : ""}${x.bg ? `background:${x.bg};` : ""}"><div class="lab" style="${x.c ? `color:${x.c}` : ""}">${x.l}</div><div style="font-size:${x.fs || 19}px;line-height:1.5;margin-top:6px">${x.t}</div></div>`).join("");
+}
+const ul = (arr, fs, cls) => `<ul class="li${cls ? " " + cls : ""}" style="gap:6px">${arr.map((x) => `<li style="font-size:${fs || 19}px">${x}</li>`).join("")}</ul>`;
+const WARN = { c: "var(--warn)", bg: "rgba(40,30,8,.55)" };
+/* 결과 보는 법 장: 왼쪽 결과 그림 자리 · 오른쪽 보는 법 / 틀릴 수 있는 곳 */
+function res(s, o) {
+  return `<div class="slide">${hd(s, o.title)}
+  ${slot(o.file, o.what, "left:60px;top:116px;width:700px;height:470px")}
+  <div style="position:absolute;left:790px;right:60px;top:116px;display:flex;flex-direction:column;gap:12px">
+    ${side([{ l: "결과 보는 법", t: ul(o.look) }, Object.assign({ l: "틀릴 수 있는 곳", t: ul(o.risk, 19, "w") }, WARN)])}
+  </div>
+  ${o.key ? `<div class="keymsg a-wipe" ${d(1)} style="top:604px;font-size:23px">${o.key}</div>` : ""}
+  </div>`;
+}
+
+/* ════════════ 장면 ════════════ */
+const S = [];
+const add = (o) => S.push(o);
+
+/* ── 1. 열기 ── */
+add({ ch: 0, html: () => `<div class="slide ch">
+  <div class="mono a-fade" ${d(.3)} style="position:absolute;right:50px;top:470px;font-size:190px;font-weight:700;letter-spacing:-.02em;color:rgba(79,209,232,.06);line-height:1">AGENT</div>
+  <div class="a-fade" ${d(.05)} style="position:absolute;left:96px;top:110px;display:flex;align-items:center;gap:12px;color:var(--cy);font-size:21px;font-weight:700;letter-spacing:.06em"><span class="a-pulse" style="width:12px;height:12px;border-radius:50%;background:var(--cy);box-shadow:0 0 12px var(--cy)"></span>서울연구원 전문가 특강</div>
+  <div class="a-rise" ${d(.15)} style="position:absolute;left:96px;top:158px;font-size:70px;font-weight:900;line-height:1.24;letter-spacing:-.02em">연구 품질 향상을 위한<br><span class="cy glow">AI 에이전트</span> 활용</div>
+  <div class="a-grow" ${d(.5)} style="position:absolute;left:100px;top:358px;width:240px;height:4px;background:var(--cy);box-shadow:0 0 12px var(--cy)"></div>
+  <div class="a-rise" ${d(.4)} style="position:absolute;left:96px;top:384px;font-size:26px;color:var(--mu);line-height:1.45">에이전트에게 연구 일을 맡기고, 결과를 원문과 대조하는 방법</div>
+  <div class="a-rise" ${d(.55)} style="position:absolute;left:96px;top:462px;display:flex;align-items:baseline;gap:18px">
+    <span style="font-size:27px;font-weight:700">2026. 12. 11.(금)</span><span style="font-size:23px;color:var(--mu)">서울연구원</span></div>
+  <div class="a-rise" ${d(.7)} style="position:absolute;left:96px;top:540px;width:820px;border-top:1px solid var(--line);padding-top:18px;display:grid;grid-template-columns:110px 1fr;row-gap:10px;font-size:23px">
+    <span class="mu2">발표</span><span><b>조상규</b> · 건축공간연구원 선임연구위원</span></div>
+  </div>` });
+
+add({ ch: 0, html: (s) => {
+  const R = [["10:00", "1. 열기", "오늘의 흐름"], ["10:05", "2. 강사 · ALRIS", "에이전트 팀과 만든 법령 AI"], ["10:15", "3. 챗봇과 에이전트", "틀리는 곳 · 검증 원칙 · 시연 D 출발", "D"], ["10:25", "4. 법령 근거", "조문 찾기 · 인용 대조", "A"], ["10:40", "5. 연구용 도식", "같은 조문, 두 그림", "V"],
+             ["10:55", "6. 한남3구역 재현", "공개 데이터로 기사 수치 재계산", "B"], ["11:15", "쉬는 시간", "10분", "", 1], ["11:25", "7. 검증", "AI 초안을 원문과 대조", "C"], ["11:45", "8. 리서치 결과", "출처 · 사실 확인 표", "D"], ["11:55", "9. 정리", "연구 품질 점검표"]];
+  const cell = (r, i) => `<div class="c${r[3] ? " demo" : ""}${r[4] ? " br" : ""} a-pop" ${d(.25 + i * .07)}><div class="t">${r[0]}${r[3] ? ` · 시연 ${r[3]}` : ""}</div><div class="n">${r[1]}</div><div class="s">${r[2]}</div></div>`;
+  return `<div class="slide">${hd(s, "오늘의 흐름 — 시연 다섯 가지를 중심으로")}
+  <div class="flow" style="top:120px;grid-template-columns:repeat(5,1fr)">${R.slice(0, 5).map(cell).join("")}</div>
+  <div class="flow" style="top:262px;grid-template-columns:repeat(5,1fr)">${R.slice(5).map((r, i) => cell(r, i + 5)).join("")}</div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:430px">에이전트는 일을 빨리 합니다.<br><span class="cy">연구 품질은 검증이 정합니다.</span></div>
+  <div class="note a-fade" ${d(1.3)} style="top:572px;font-size:19px"><span class="k">진행 방식</span><span>지시 → AI가 일하는 화면 → 결과 → 틀릴 수 있는 곳 · 질문은 <b class="cy">시연이 실행되는 동안</b> 자유롭게 · 시연 D는 3장 끝에 출발해 8장에서 결과 공개</span></div>
+  </div>`; } });
+
+/* ── 2. 강사 · ALRIS ── */
+add({ ch: 1, html: (s) => `<div class="slide">${hd(s, "강사 소개")}
+  <div class="a-pop" ${d(.2)} style="position:absolute;left:60px;top:120px;width:430px;height:430px;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#fff;box-shadow:0 0 40px rgba(79,209,232,.18)">
+    <img src="assets/avatar.png" alt="조상규 박사의 복셀 아바타" style="display:block;width:100%;height:100%;object-fit:cover"></div>
+  <div style="position:absolute;left:530px;right:60px;top:118px">
+    <div class="a-rise" ${d(.15)} style="font-size:20px;color:var(--cy);font-weight:700">건축공간연구원 선임연구위원</div>
+    <div class="a-rise" ${d(.2)} style="display:flex;align-items:baseline;gap:16px;margin-top:4px"><span style="font-size:52px;font-weight:900">조상규</span><span class="mono mu" style="font-size:22px">Ph.D. · burn001</span></div>
+    <div class="a-rise" ${d(.3)} style="font-size:23px;line-height:1.6;margin-top:10px;color:#e3ebf6">건축공간연구원(AURI) 건축혁신본부에서 스마트시티, 녹색건축 · 도시, 건축 · 도시정보체계를 연구합니다. 요즘은 <b class="cy">AI에게 건축법령을 가르치는 일</b>을 합니다.</div>
+    <div class="a-rise" ${d(.45)} style="display:flex;flex-wrap:wrap;gap:10px;margin-top:16px">${["스마트시티", "녹색건축·도시", "건축·도시정보체계", "건축법령 AI", "건축 통계"].map((f) => `<span class="chip" style="color:var(--mu);border-color:var(--line);background:var(--panel)">${f}</span>`).join("")}</div>
+    <div class="pn rel a-rise" ${d(.6)} style="margin-top:20px;padding:14px 20px;display:grid;grid-template-columns:150px 1fr;row-gap:8px;font-size:20px">
+      <span class="mu2">2023~</span><span>건축공간연구원 건축혁신본부 선임연구위원</span>
+      <span class="mu2">2021~2022</span><span>건축공간연구원 기획조정실장</span>
+      <span class="mu2">2019~2021</span><span>건축공간연구원 스마트·녹색 연구단장</span>
+      <span class="mu2">학력</span><span>서울대학교 건축학과 · 도시설계 협동과정 도시계획학 박사</span></div>
+  </div>
+  </div>` });
+
+add({ ch: 1, eb: "2. 강사 · ALRIS — 에이전트로 만든 연구 산출물", cut: CUT1, html: (s) => `<div class="slide">${hd(s, "ALRIS — 근거 조문을 붙여 답하는 건축법령 AI")}
+  <div class="shot a-rise" ${d(.2)} style="position:absolute;left:60px;top:126px;width:720px">
+    <img src="assets/alris_answer.jpg" alt="ALRIS 답변 화면: 서울특별시 제2종일반주거지역 건폐율 60퍼센트, 용적률 200퍼센트와 근거 조문"></div>
+  <div class="a-fade" ${d(.4)} style="position:absolute;left:60px;top:436px;width:720px"><div class="cap">실제 답변 화면(2026. 11. 8.) — 답마다 법률 · 조례 조문 번호를 붙임</div></div>
+  <div style="position:absolute;left:820px;right:60px;top:126px;display:flex;flex-direction:column;gap:14px">
+    ${[["무엇을", "건축법령 질의에 <b class=\"cy\">근거 조문</b>과 함께 답함"], ["얼마나", "법령과 자치법규 <b class=\"cy\">15만여 건</b>"], ["어떻게", "질의 <b class=\"cy\">시점</b>의 법, 해당 <b class=\"cy\">지역</b>의 조례까지 확인"], ["누가", "누구나 로그인 없이 · <span class=\"mono cy\">alris.auri.re.kr</span>"]].map((r, i) => `<div class="pn rel a-rise" ${d(.35 + i * .12)} style="padding:12px 18px"><div style="font-size:16px;color:var(--mu2);font-weight:700">${r[0]}</div><div style="font-size:22px;line-height:1.4;margin-top:2px">${r[1]}</div></div>`).join("")}
+  </div>
+  <div class="a-rise" ${d(.9)} style="position:absolute;left:60px;width:720px;top:506px;display:grid;grid-template-columns:repeat(4,1fr);gap:0">
+    ${[["2023", "가능성 확인"], ["2024", "공개 시범 서비스"], ["2025", "답변 품질 향상"], ["2026", "검색 고도화 · 자료 확장"]].map((y, i) => `<div style="border-top:3px solid ${i === 3 ? "var(--cy)" : "#2c5a8a"};padding-top:10px;padding-right:12px"><span class="mono" style="font-size:26px;font-weight:700;${i === 3 ? "color:var(--cy)" : ""}">${y[0]}</span><div style="font-size:20px;color:var(--mu);margin-top:2px">${y[1]}</div></div>`).join("")}
+  </div>
+  </div>` });
+
+add({ ch: 1, eb: "2. 강사 · ALRIS — 에이전트로 만든 연구 산출물", cut: CUT1, html: (s) => {
+  const cx = 250, cy = 230, R = 150;
+  const N = [["계획", -90], ["실행", 0], ["보고", 90], ["계획 수정", 180]];
+  const pos = (a) => [cx + Math.cos(a * Math.PI / 180) * R, cy + Math.sin(a * Math.PI / 180) * R];
+  const K = [["850", "회", "실행한 개선 작업", "9. 27.~11. 2. · 누적 약 649시간"], ["2,849", "건", "반영한 변경", "9. 3.~11. 2."], ["159", "/ 172", "마친 개선 과업", "연구책임자가 정한 과업 기준"], ["29", "개", "동시에 일한 에이전트", "11. 5. 오전 가장 많았던 때"]];
+  return `<div class="slide">${hd(s, "AI 에이전트 팀과 함께 만든 ALRIS")}
+  <div style="position:absolute;left:50px;top:110px;width:500px;height:470px">
+    <svg width="500" height="470" style="position:absolute;inset:0;overflow:visible">
+      <defs><marker id="lp" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#4fd1e8"/></marker></defs>
+      ${[[-90, 0], [0, 90], [90, 180], [180, 270]].map((g, i) => { const p0 = pos(g[0] + 24), p1 = pos(g[1] - 24); return `<path class="a-draw" ${d(.4 + i * .25)} style="--len:300;filter:drop-shadow(0 0 4px #4fd1e8)" d="M${p0[0].toFixed(1)} ${p0[1].toFixed(1)} A${R} ${R} 0 0 1 ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}" stroke="#4fd1e8" stroke-width="3" fill="none" marker-end="url(#lp)"/>`; }).join("")}
+      <g class="lpdot"><circle cx="${cx}" cy="${cy - R}" r="8" fill="#eef4fb" style="filter:drop-shadow(0 0 8px #4fd1e8)"/></g>
+      <circle cx="${cx}" cy="${cy}" r="72" fill="rgba(79,209,232,.08)" stroke="#2c5a8a" stroke-dasharray="4 5"/>
+      <text x="${cx}" y="${cy - 6}" text-anchor="middle" font-size="22" font-weight="700" fill="#eef4fb">AI 에이전트</text>
+      <text x="${cx}" y="${cy + 22}" text-anchor="middle" font-size="18" fill="#b4c5de">24시간 반복</text></svg>
+    ${N.map((n, i) => { const p = pos(n[1]); return `<div class="a-pop" ${d(.2 + i * .25)} style="position:absolute;left:${(p[0] - 70).toFixed(0)}px;top:${(p[1] - 26).toFixed(0)}px;width:140px;padding:8px 0;border-radius:9px;text-align:center;background:var(--bg0);border:2px solid ${i === 3 ? "var(--warn)" : "var(--cy)"};font-size:22px;font-weight:900;color:${i === 3 ? "var(--warn)" : "var(--ink)"}">${n[0]}</div>`; }).join("")}
+    <div class="a-fade" ${d(1.4)} style="position:absolute;left:0;right:0;top:430px;text-align:center;font-size:21px;color:var(--warn);font-weight:700">사람은 방향 결정 · 승인 · 정지</div>
+  </div>
+  <div style="position:absolute;left:590px;right:60px;top:122px;display:grid;grid-template-columns:1fr 1fr;gap:14px">${K.map((k, i) => `<div class="pn rel a-rise" ${d(.5 + i * .12)} style="padding:16px 20px;height:176px">
+    <div style="font-size:19px;color:var(--mu)">${k[2]}</div>
+    <div style="margin-top:4px;white-space:nowrap"><span class="mono num glow" style="font-size:50px;font-weight:700">${k[0]}</span><span class="cy" style="font-size:22px;margin-left:6px">${k[1]}</span></div>
+    <div style="font-size:17px;color:var(--mu2);margin-top:4px">${k[3]}</div></div>`).join("")}</div>
+  <div class="note a-fade" ${d(1.6)} style="top:594px"><span class="k">한 줄로</span><span>61일 동안 개선이 반영되지 않은 날 <b class="cy">0일</b> — 주말 · 공휴일 포함</span></div>
+  </div>`; } });
+
+add({ ch: 1, eb: "2. 강사 · ALRIS — 에이전트로 만든 연구 산출물", html: (s) => `<div class="slide">${hd(s, "ALRIS를 만들며 배운 세 가지")}
+  <div class="a-rise" ${d(.15)} style="position:absolute;left:60px;right:60px;top:122px;font-size:24px;line-height:1.55;color:#e3ebf6">코드는 에이전트가 작성 · <b class="cy">무엇을 만들지, 결과를 받아들일지, 이용자에게 내보낼지</b>는 연구자가 결정</div>
+  <div style="position:absolute;left:60px;right:60px;top:200px;display:grid;grid-template-columns:repeat(3,1fr);gap:18px">
+    ${[["1", "일을 글로 맡김", "목적 · 자료 위치 · 결과물 형식 · 하지 말 것", "새 직원에게 주는 인수인계서처럼 작성"], ["2", "과정을 보며 바로잡음", "작게 맡기고 중간에 확인", "방향이 틀리면 바로 멈추고 지시를 고침"], ["3", "결과는 원자료와 대조", "숫자 · 출처 · 기준 시점은 사람이 확인", "내보내는 결정도 사람이 함"]].map((g, i) => `<div class="pn rel a-rise" ${d(.3 + i * .15)} style="padding:22px 24px;height:270px">
+      <span class="mono" style="display:inline-flex;width:48px;height:48px;border-radius:50%;align-items:center;justify-content:center;background:var(--cy);color:#04121e;font-size:24px;font-weight:700">${g[0]}</span>
+      <div style="font-size:27px;font-weight:900;margin-top:14px">${g[1]}</div>
+      ${ul([g[2], g[3]], 20)}</div>`).join("")}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:514px">에이전트는 일을 준비하고, <span class="cy">결정과 책임은 연구자</span>가 집니다.</div>
+  </div>` });
+
+/* ── 3. 챗봇과 에이전트, 연구 품질 ── */
+add({ ch: 2, html: (s) => `<div class="slide">${hd(s, "챗봇과 에이전트의 차이")}
+  ${[["챗봇", "대화창에서 묻고 답함", ["질의 한 번에 답 한 번", "자료는 사람이 복사해 붙여 넣음", "결과도 사람이 옮겨 정리", "근거 확인도 사람이 따로 함"], "전화 상담", "var(--mu2)"],
+     ["에이전트", "Claude Code 같은 도구", ["폴더 안 파일을 직접 읽고 씀", "검색 · 통계 조회 · 법령 API 같은 도구를 씀", "여러 단계를 이어서 하고 기록을 남김", "일을 나눠 다른 에이전트에게 맡김"], "내 연구실에 앉은 연구보조원", "var(--cy)"]].map((c, i) => `<div class="pn a-rise" ${d(.2 + i * .2)} style="left:${60 + i * 590}px;top:122px;width:570px;height:430px;padding:22px 26px;${i ? "border-color:var(--cy);box-shadow:0 0 24px rgba(79,209,232,.18)" : ""}">
+    <div style="font-size:34px;font-weight:900;color:${c[4]}">${c[0]}</div><div style="font-size:19px;color:var(--mu2);margin-top:2px">${c[1]}</div>
+    <ul class="li ${i ? "" : "w"}" style="margin-top:20px;gap:14px">${c[2].map((x) => `<li>${x}</li>`).join("")}</ul>
+    <div style="position:absolute;left:26px;right:26px;bottom:22px;font-size:22px;border-top:1px dashed #335789;padding-top:12px">비유하면 <b style="color:${c[4]}">${c[3]}</b></div></div>`).join("")}
+  <div class="note a-fade" ${d(.9)} style="top:582px"><span class="k">연구 품질</span><span>에이전트는 자료를 직접 다루므로 <b class="cy">숫자 · 인용 · 정의</b>를 옮기는 과정에서 오류가 생김 → 과정과 근거를 함께 확인</span></div>
+  </div>` });
+
+add({ ch: 2, html: (s) => `<div class="slide">${hd(s, "에이전트가 틀리는 곳 세 가지")}
+  <div style="position:absolute;left:60px;right:60px;top:118px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+    ${[["1", "숫자 옮김", "자료의 숫자를 옮기며 값이 바뀜 · 단위와 쪽 번호도 바뀜", "슬라이드 숫자 옆에 적은 원문 쪽 번호가 실제 원문과 어긋남 → 대조 프로그램이 알림", "C"],
+       ["2", "인용", "조문과 문헌을 요약하고 따옴표를 붙임 · 원문에 없는 문장이 인용이 됨", "조문 번호는 맞고 문장은 요약인 인용 · 개정 전 조문을 현행으로 적은 인용", "A"],
+       ["3", "정의", "같은 말을 다른 뜻으로 계산 · 기준 시점과 단위를 섞음", "목록에 학력 칸이 없는 공고를 ‘요건 없음’으로 처리 → 검사 담당 AI가 지적, 65건 다시 확인", "B"]].map((c, i) => `<div class="pn rel a-rise" ${d(.2 + i * .15)} style="padding:20px 22px;height:440px;border-color:rgba(255,122,102,.55)">
+      <div style="display:flex;align-items:center;gap:12px"><span class="mono" style="display:inline-flex;width:44px;height:44px;border-radius:50%;align-items:center;justify-content:center;background:var(--bad);color:#1a0703;font-size:22px;font-weight:700">${c[0]}</span><span style="font-size:30px;font-weight:900">${c[1]}</span></div>
+      <div style="margin-top:14px">${ul(c[2].split(" · "), 20.5)}</div>
+      <div style="margin-top:16px;border-top:1px dashed #335789;padding-top:12px"><div class="lab" style="color:var(--warn);font-size:15px">${i === 1 ? "흔한 꼴" : "강의 준비 중 실제로 본 사례"}</div><div style="font-size:18.5px;line-height:1.5;color:var(--mu);margin-top:4px">${c[3].split(" · ").join("<br>")}</div></div>
+      <div style="position:absolute;left:22px;right:22px;bottom:18px;font-size:19px"><span class="tag">시연 ${c[4]}</span> <span class="mu2" style="margin-left:6px">에서 직접 확인</span></div></div>`).join("")}
+  </div>
+  <div class="note a-fade" ${d(1)} style="top:584px"><span class="k">공통점</span><span>세 가지 모두 <b class="cy">결과만 읽어서는 보이지 않음</b> · 원문 · 원자료와 맞춰 봐야 확인됨</span></div>
+  </div>` });
+
+add({ ch: 2, html: (s) => `<div class="slide">${hd(s, "검증 원칙 세 가지")}
+  <div style="position:absolute;left:60px;right:60px;top:122px;display:flex;flex-direction:column;gap:14px">
+    ${[["1", "원문과 대조", "숫자 · 인용은 원문 쪽 번호 · 조문 번호까지 연결", "판정은 값 · 문자열 일치로 · AI의 ‘맞다’는 판정으로 쓰지 않음"],
+       ["2", "만드는 AI와 확인하는 AI를 나눔", "초안을 쓴 AI가 자기 글을 검수하지 않음", "다른 AI · 프로그램이 대조하고 불일치 목록을 남김"],
+       ["3", "정의 · 기준 시점을 먼저 적음", "지표 정의 · 자료 기준일 · 계산 방식을 결과와 함께 기록", "다른 사람이 같은 결과를 다시 계산할 수 있게 함"]].map((g, i) => `<div class="pn rel a-rise" ${d(.25 + i * .15)} style="padding:16px 24px;display:grid;grid-template-columns:56px 380px 1fr;gap:18px;align-items:center">
+      <span class="mono" style="display:inline-flex;width:52px;height:52px;border-radius:50%;align-items:center;justify-content:center;background:var(--gr);color:#04121e;font-size:25px;font-weight:700">${g[0]}</span>
+      <div style="font-size:27px;font-weight:900;line-height:1.3">${g[1]}</div>
+      ${ul([g[2], g[3]], 20)}</div>`).join("")}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:520px">마지막 판단과 책임은 <span class="cy">연구자</span>에게 있습니다.</div>
+  </div>` });
+
+add({ ch: 2, eb: "시연 D 출발 — 결과는 8장(11:45)", a4d: 1, run: { step: "seoul-d", label: "시연 D 리서치" }, html: (s) => sp(s, { title: "시연 D — 선행연구 · 통계 리서치를 맡겨 둠",
+  sit: "연구 착수 때 가장 먼저 하는 <b class=\"warn\">선행연구 · 통계 정리</b> · AI 팀에게 맡기고 강의를 이어 감 · 1시간 뒤 결과를 함께 봄",
+  lines: ["도시재생 <b>성과 모니터링 지표</b>의 국내외 선행연구와 공식 통계를 조사해 주세요.",
+    "팀원을 나눠 <b>동시에</b> 조사해 주세요.",
+    "<b>다른 팀원</b>이 출처를 다시 열어 확인하게 해 주세요.",
+    "기관 연구자료는 <b>원문 보고서로만</b> 인용해 주세요. 기사 재인용은 하지 마세요."],
+  k: "지금 출발", note: "강의가 진행되는 동안 AI 팀이 따로 일함 · 쉬는 시간에 상태 확인 · <b class=\"cy\">8장(11:45)</b>에서 결과 공개" }) });
+
+add({ ch: 2, eb: "시연 D 출발 — 결과는 8장(11:45)", a4d: 1, run: { step: "seoul-d", label: "시연 D 리서치" }, html: (s) => `<div class="slide">${hd(s, "시연 D 일하는 순서 — 나눠 조사하고, 쓰고, 확인함")}
+  ${wf({ hIn: 76, hSt: 300, hOut: 76, inputs: ["주제 한 줄(입력 자료 없음)", "웹 검색 · 국가통계포털(KOSIS) 조회", "규칙: 기관 자료는 원문으로만 · 기사 재인용 금지"],
+    steps: [{ t: "동시에 조사", team: true, w: 1.45, par: [["국내 담당", "국내 공공 연구 · 지침"], ["해외 담당", "해외 공공 자료"], ["통계 담당", "공식 통계 조회"]] },
+      { t: "초안 작성", who: "ai", d: "책임 AI가 작성 · 숫자는 팀원이 모은 자료에서만" },
+      { t: "사실 확인", who: "chkai", d: "출처를 다시 열어 문장마다 대조" },
+      { t: "화면 · 출처 검사", who: "prog", d: "보고서 화면을 만들고 출처 번호를 검사" }],
+    outputs: ["<b class=\"gr\">보고서 화면</b> — 문장마다 출처 번호", "참고자료 · 원문 미확인 자료 목록", "사실 확인 표 — 문장 · 출처 · 판정"] })}
+  </div>` });
+
+/* ── 4. 법령 근거(시연 A) ── */
+add({ ch: 3, chap: true, html: chCard("A", "시연 A · 법령 근거와 인용 대조", "법령 근거와 인용 대조", ["상황과 지시", "일하는 순서", "결과 보는 법 · 틀릴 수 있는 곳"], 1) });
+
+add({ ch: 3, a4d: 1, cut: CUT3, run: { step: "seoul-a", label: "시연 A 법령 근거" }, html: (s) => sp(s, { title: "시연 A — 점검 · 평가의 법적 근거를 원문으로",
+  sit: "보고서 ‘근거 법령’ 절 작성 · 점검 · 평가의 법적 근거를 찾아 <b class=\"warn\">조문을 그대로 옮김</b>",
+  lines: ["「도시재생 활성화 및 지원에 관한 특별법」 · 시행령 · 서울시 조례에서 <b>평가 조문</b>을 찾아 주세요.",
+    "<b>원문 그대로</b> 인용해 주세요. 요약하지 마세요.",
+    "인용문과 원문을 <b>프로그램으로 글자 단위</b> 대조해 주세요.",
+    "국회 계류 개정안도 확인해 주세요.",
+    "결과는 HTML 한 장으로 만들어 주세요."],
+  k: "흔한 실수", note: "조문을 요약하고 따옴표를 붙임 · 개정 전 문구를 씀 · 시행일을 뺌 · 실행 약 6분" }) });
+
+add({ ch: 3, a4d: 1, run: { step: "seoul-a", label: "시연 A 법령 근거" }, html: (s) => `<div class="slide">${hd(s, "시연 A 일하는 순서 — 찾고, 고르고, 글자로 맞춤")}
+  ${wf({ hIn: 76, hSt: 300, hOut: 76, inputs: ["질의 한 줄(입력 자료 없음)", "국가법령정보 API · 열린국회정보 API", "규칙: 인용은 원문 그대로 · 요약 금지"],
+    steps: [{ t: "동시에 조회", team: true, w: 1.35, par: [["법령 담당", "법 · 시행령 · 조례 조회 · 응답 원문 저장"], ["의안 담당", "22대 국회 계류 개정안 조회"]] },
+      { t: "인용 고르기", who: "ai", d: "보고서에 넣을 조문을 고름" },
+      { t: "글자 대조", who: "prog", d: "인용문과 저장 원문을 글자 단위로 비교 · 다른 글자 표시" },
+      { t: "결과 한 장", who: "prog", d: "조문 · 시행일 · 대조표 · 개정안을 HTML 한 장으로" }],
+    outputs: ["<b class=\"gr\">결과 한 장(HTML)</b> — 조문 · 시행일 · 원문 인용", "글자 대조표 — 일치 · 불일치", "계류 개정안 목록 · 심사 단계"] })}
+  </div>` });
+
+add({ ch: 3, a4d: 1, html: (s) => res(s, { title: "시연 A 결과 보는 법 — 30초 점검", file: "demo_a_result.png", what: "결과 한 장 · 글자 대조표",
+  look: ["세 조문: 법 제24조 · 영 제31조 · 서울시 조례 제19조", "영 제31조제2항 제출 기한 ‘3월 31일’(2026. 4. 7. 개정 전 ‘2월 말일’)", "시행일 종류: 법령 시행일 · 조문 개정 시행일", "‘불일치’는 원문 쪽을 열어 확인"],
+  risk: ["AI 기억 속 법령은 옛 조문일 수 있음", "‘일치’는 저장 원문과 같다는 뜻 · 원문의 시행일 확인", "계류 의안 ‘없음’은 조회 시점 값"],
+  key: "리허설: 인용 11건 모두 일치 · <span class=\"cy\">일부러 넣은 오류 3개 모두 검출</span>" }) });
+
+/* ── 5. 연구용 도식(시연 V) ── */
+add({ ch: 4, chap: true, html: chCard("V", "시연 V · 찾은 조문을 그림 한 장으로", "연구용 도식 만들기", ["상황과 지시 — 세 단계", "먹선 규칙 핵심", "전 · 후 비교"], 1) });
+
+add({ ch: 4, a4d: 1, run: { step: "seoul-v", label: "시연 V ① 바닐라" }, html: (s) => {
+  const C = [["1", "바닐라", "AI 기본값", ["평가 근거 조문 파일로 ‘평가 절차와 근거 조문’ 도식", "누가 · 언제 · 무엇을 · 단계마다 근거 조문", "파일에 없는 절차는 넣지 않음"]],
+             ["2", "먹선 적용", "디자인 규칙", ["같은 내용을 <b class=\"cy\">먹선 스타일</b>로 다시", "선은 좌표를 손으로 적지 않고 연결 함수로", "상자마다 근거 조문 꼬리표"]],
+             ["3", "자기 검수", "AI가 자기 그림을 봄", ["그린 PNG를 직접 열어 검수", "선 겹침 · 글자 잘림 · 이름 불일치 · 조문과 다른 내용", "고치고 다시 렌더링 · 최대 2회"]]];
+  return `<div class="slide">${hd(s, "시연 V — 시연 A의 조문을 보고서용 도식으로")}
+  <div class="pn a-rise" ${d(.15)} style="left:60px;right:60px;top:116px;padding:14px 24px;display:flex;gap:20px;align-items:baseline"><span class="lab" style="flex:none">흔한 문제</span><span style="font-size:21px;line-height:1.5;color:#e3ebf6">흑백 인쇄에서 구분 안 됨 · 글자가 늘면 <b class="warn">선이 상자를 지나감</b> · 같은 기관을 그림마다 다른 이름으로 부름</span></div>
+  <div style="position:absolute;left:60px;right:60px;top:206px;display:grid;grid-template-columns:repeat(3,1fr);gap:16px">
+    ${C.map((c, i) => `<div class="pbox rel a-rise" ${d(.3 + i * .15)} style="position:relative;height:340px;padding:18px 22px">
+      <div class="pl"><i>${c[0]}</i>${c[1]} <span class="mu2" style="font-weight:500">· ${c[2]}</span></div>
+      ${ul(c[3], 20.5)}</div>`).join("")}
+  </div>
+  <div class="note a-fade" ${d(1)} style="top:580px;font-size:19px"><span class="k">한 번 정해 둠</span><span>사람은 디자인 규칙을 한 번 정해 둠 · 그 뒤로는 ‘그 스타일로’만 지시 · 리허설 약 10분(세 단계 합계)</span></div>
+  </div>`; } });
+
+add({ ch: 4, a4d: 1, run: { step: "seoul-v2", label: "시연 V ② 먹선" }, html: (s) => `<div class="slide">${hd(s, "먹선 규칙 핵심 네 가지")}
+  <div style="position:absolute;left:60px;right:60px;top:122px;display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    ${[["1", "흑백 농담만 사용", "종류는 채움 · 테두리 · 실선과 점선 · 굵기로 구분", "흑백 인쇄에서도 구분됨"],
+       ["2", "선은 상자 실제 크기로 계산", "손 좌표를 쓰지 않음 · 선이 상자를 지나가지 않음", "순서 · 제출은 검은 실선 화살표 · 참고 관계는 회색 점선"],
+       ["3", "근거 조문 꼬리표", "상자마다 근거 조문을 꼬리표로 표시", "직접 근거는 검은 꼬리표 · 관련 근거는 테두리 꼬리표"],
+       ["4", "같은 대상은 같은 이름", "그림 용어는 본문 용어와 같게", "내부 용어 · 코드 이름은 넣지 않음"]].map((g, i) => `<div class="pn rel a-rise" ${d(.2 + i * .12)} style="padding:18px 22px;height:200px">
+      <div style="display:flex;align-items:center;gap:12px"><span class="mono" style="display:inline-flex;width:42px;height:42px;border-radius:50%;align-items:center;justify-content:center;background:#eef4fb;color:#04121e;font-size:21px;font-weight:700">${g[0]}</span><span style="font-size:26px;font-weight:900">${g[1]}</span></div>
+      <div style="margin-top:12px">${ul([g[2], g[3]], 19.5)}</div></div>`).join("")}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:576px;font-size:24px">디자인 규칙을 파일로 만들어 두면, AI에게 <span class="cy">‘그 스타일로’</span>만 말하면 됩니다.</div>
+  </div>` });
+
+add({ ch: 4, a4d: 1, run: { step: "seoul-v3", label: "시연 V ③ 검수" }, html: (s) => `<div class="slide">${hd(s, "시연 V 전 · 후 비교 — 같은 조문, 두 그림")}
+  ${[["전", "스타일 지시 없이 그린 그림", "vanilla.png"], ["후", "먹선 스타일 + 자기 검수", "meokseon.png"]].map((c, i) => `<div class="a-rise" ${d(.2 + i * .15)} style="position:absolute;left:${60 + i * 590}px;top:112px;width:570px">
+    <div style="display:flex;align-items:center;gap:10px;font-size:21px;font-weight:900"><span style="display:inline-block;padding:1px 10px;border-radius:5px;${i ? "background:#eef4fb;color:#04121e" : "border:1.5px solid var(--mu2);color:var(--mu)"}">${c[0]}</span>${c[1]}</div>
+    <div class="a4slot" style="position:relative;margin-top:8px;height:360px;background:#fff"><div class="ph"><b>그림 자리</b><span class="fn">assets/${c[2]}</span></div><img src="assets/${c[2]}" alt="${c[1]}" style="background:#fff" onerror="this.remove()"></div></div>`).join("")}
+  <div style="position:absolute;left:60px;right:60px;top:520px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+    ${[["색", "색이 뜻을 갖는가, 장식인가"], ["선", "선이 상자나 글자를 지나가는가"], ["이름", "같은 대상을 늘 같은 이름으로"], ["근거", "상자마다 조문 꼬리표 · 조문에 없는 절차는 없는가"]].map((r, i) => `<div class="pn rel a-rise" ${d(.6 + i * .1)} style="padding:10px 14px;height:104px"><div class="lab">${i + 1}. ${r[0]}</div><div style="font-size:17.5px;line-height:1.4;margin-top:4px;color:#dfe8f4">${r[1]}</div></div>`).join("")}
+  </div>
+  </div>` });
+
+/* ── 6. 한남3구역 재현(시연 B) ── */
+add({ ch: 5, chap: true, html: chCard("B", "시연 B · 공개 데이터로 기사 수치 재현", "한남3구역 기사 수치 재현", ["상황과 지시 — 두 단계", "일하는 순서", "1단계 보는 법 — AI가 찾은 정의", "결과 보는 법 · 시사점"], 1) });
+
+add({ ch: 5, a4d: 1, run: { step: "seoul-b", label: "시연 B ① 정의 후보" }, html: (s) => `<div class="slide">${hd(s, "시연 B — 기사의 숫자를 원자료로 다시 계산")}
+  <div class="pn a-rise" ${d(.15)} style="left:60px;right:60px;top:116px;padding:14px 24px;display:flex;gap:20px;align-items:baseline"><span class="lab" style="flex:none">상황</span><span style="font-size:21px;line-height:1.5;color:#e3ebf6">뉴스타파 기사 ‘원주민 몫 <b class="warn">54.1% → 16.1%</b>’ · 원자료: 등기 기반 소유자 스냅샷 21년치(12만 행)</span></div>
+  <div style="position:absolute;left:60px;right:60px;top:206px;display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    ${[["1단계", "정의 찾기 · 계산 안 함", ["설명서 · 유의사항 · CSV 머리를 읽고 ‘원주민’을 한 줄로 정의해 주세요.", "원주민 비율의 <b>정의 후보</b>를 스스로 찾아 표로 보여 주세요.", "후보마다 기사 54.1%와의 관계를 추정해 주세요.", "아직 계산하지 마세요."]],
+       ["2단계", "정의 5종 계산 · 같은 대화", ["다섯 정의로 2002~2022년 원주민 몫을 계산해 주세요: <b>물건 · 인원 · 필지 · 면적 · 국공유 제외</b>", "기사 수치에 가장 가까운 정의와 차이의 이유를 적어 주세요.", "1단계 추정이 맞았는지 한 줄씩 확인해 주세요."]]].map((c, i) => `<div class="pbox a-rise" ${d(.3 + i * .15)} style="position:relative;height:350px;padding:16px 22px"><div class="pl"><i>${i + 1}</i>${c[0]} <span class="mu2" style="font-weight:500">· ${c[1]}</span></div><div class="pt" style="font-size:20.5px;line-height:1.55">${c[2].map((l) => `<span class="r">${l}</span>`).join("")}</div></div>`).join("")}
+  </div>
+  <div class="note a-fade" ${d(1)} style="top:590px;font-size:18.5px"><span class="k">개인정보</span><span>공개 데이터는 익명 처리(인물 ID · 출생연도 · 시군구까지) · 개별 행은 화면에 띄우지 않음 · 결과에는 집계값만</span></div>
+  </div>` });
+
+add({ ch: 5, a4d: 1, run: { step: "seoul-b", label: "시연 B ① 정의 후보" }, html: (s) => `<div class="slide">${hd(s, "시연 B 일하는 순서 — 정의부터 정하고 계산함")}
+  ${wf({ hIn: 76, hSt: 300, hOut: 76, inputs: ["공개 데이터 CSV 21개(2002~2022)", "설명서 · 유의사항 · 튜토리얼", "기사 수치 54.1% → 33% → 16.1%"],
+    steps: [{ t: "정의 후보 제안", who: "ai", d: "설명서를 읽고 ‘원주민’ 정의와 후보를 표로 · 1단계" },
+      { t: "정의 5종 계산", who: "prog", d: "물건 · 인원 · 필지 · 면적 · 국공유 제외 · 연도별" },
+      { t: "기사와 비교", who: "prog", d: "정의별 값과 기사 수치를 한 표로 · 감소 폭" },
+      { t: "추정 확인", who: "ai", d: "1단계 추정이 맞았는지 한 줄씩 확인 · 차이 이유" }],
+    outputs: ["<b class=\"gr\">정의별 원주민 몫 표</b> · 감소 폭", "기사와 가장 가까운 정의 · 차이 이유", "결과 한 장(HTML) · 계산 코드 · 검산"] })}
+  </div>` });
+
+add({ ch: 5, a4d: 1, run: { step: "seoul-b2", label: "시연 B ② 5종 계산" }, html: (s) => `<div class="slide">${hd(s, "시연 B 1단계 보는 법 — AI가 찾은 정의 후보")}
+  <div class="pn a-rise" ${d(.2)} style="left:60px;top:116px;width:440px;height:450px;padding:18px 24px">
+    <div class="lab">정답 5종과 맞춰 보기</div>
+    <table class="tb" style="margin-top:8px">${["물건 기준", "인원 기준", "필지 기준", "면적 기준", "국공유 제외"].map((x) => `<tr><td class="g">${x}</td><td class="bx">□</td></tr>`).join("")}</table>
+    <div style="font-size:18px;line-height:1.5;color:var(--mu);margin-top:14px">리허설(힌트 없음): 후보 12개 중 <b class="cy">5종 모두</b> 나옴</div></div>
+  <div style="position:absolute;left:530px;right:60px;top:116px;display:flex;flex-direction:column;gap:12px">
+    ${side([{ l: "볼 것", t: ul(["AI가 더 찾은 정의: 행 단위 · ‘하나라도 원주민’ · 과반 지분", "‘기사와의 관계 추정’은 가설 · 2단계에서 확인"]) },
+      Object.assign({ l: "리허설에서 빗나간 추정", t: ul(["국공유 제외 후보를 유력하다고 봄 → 실제 65~70%로 크게 높음", "가장 가까운 물건 기준(54.0%)은 ‘비슷하거나 낮음’으로 봄", "면적 기준 ‘낮음’ 추정 → 실제 55.4%로 더 높음"], 19, "w") }, WARN)])}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:590px;font-size:23px">정의 후보를 넓게 펼치는 일은 AI가 빠르고, <span class="cy">고르는 일은 연구자</span>가 합니다.</div>
+  </div>` });
+
+add({ ch: 5, a4d: 1, html: (s) => `<div class="slide">${hd(s, "시연 B 결과 — 같은 자료, 다른 정의")}
+  ${slot("demo_b_result.png", "재현 결과 첫 화면", "left:60px;top:116px;width:780px;height:439px")}
+  <div style="position:absolute;left:866px;right:60px;top:116px;display:flex;flex-direction:column;gap:12px">
+    ${side([{ l: "결과 보는 법", t: ul(["기사 54.1%는 <b class=\"cy\">물건 기준</b>으로 재현(54.0%)", "2002년 값은 정의에 따라 53~65%", "2022년 값은 16~19% · 방향은 같고 크기가 다름", "기사는 분모를 밝히지 않음 → 정의는 추정"], 18.5) }])}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:580px;font-size:23px">같은 데이터도 <span class="cy">분모 · 가중 · 시점</span>에 따라 값이 달라집니다.</div>
+  </div>` });
+
+add({ ch: 5, a4d: 1, html: (s) => `<div class="slide">${hd(s, "시연 B — 땅 주인의 주소 · 점검평가에 주는 시사점")}
+  ${slot("demo_b_map.png", "땅 주인의 주소 지도(2022년 1월 1일)", "left:60px;top:116px;width:700px;height:394px")}
+  <div class="cap a-fade" ${d(.4)} style="position:absolute;left:60px;top:516px;width:700px">2022년 1월 1일 · 물건 기준 · 집계값</div>
+  <div style="position:absolute;left:790px;right:60px;top:116px;display:flex;flex-direction:column;gap:12px">
+    ${side([{ l: "점검평가에 주는 시사점", t: ul(["지표는 숫자보다 정의를 먼저 적음(분모 · 가중 · 시점)", "‘원주민’ = 등기상 주소 · 실제 거주와 다름", "원자료 + 코드 + 검산을 함께 남김"], 18.5) },
+      Object.assign({ l: "틀릴 수 있는 곳", t: ul(["정의를 확인하지 않고 바로 계산", "기준 시점 차이를 계산 오류로 판단", "인원 · 필지 가중을 섞어 비교"], 18.5, "w") }, WARN)])}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:580px;font-size:23px">모니터링 지표는 <span class="cy">정의 · 계산 방식 · 기준 시점</span>을 값과 함께 적습니다.</div>
+  </div>` });
+
+/* ── 쉬는 시간 ── */
+add({ ch: 6, chap: true, html: () => `<div class="slide ch">
+  <div class="a-fade" ${d(.05)} style="position:absolute;left:120px;top:200px;font-size:22px;font-weight:700;letter-spacing:.2em;color:var(--cy)">BREAK</div>
+  <div class="a-wipe" ${d(.2)} style="position:absolute;left:116px;top:238px;font-size:84px;font-weight:900;letter-spacing:-.02em">쉬는 시간 10분</div>
+  <div class="a-grow" ${d(.6)} style="position:absolute;left:120px;top:362px;width:220px;height:4px;background:var(--cy);box-shadow:0 0 12px var(--cy)"></div>
+  <div class="a-rise" ${d(.8)} style="position:absolute;left:120px;top:398px;font-size:30px;color:var(--mu)"><span class="mono cy">11:25</span> 시연 C로 다시 시작</div>
+  <div class="a-rise" ${d(1)} style="position:absolute;left:120px;top:458px;font-size:24px;color:var(--mu2)">그동안 시연 D의 AI 팀은 계속 일함</div>
+  <div class="a-fade" ${d(1.2)} style="position:absolute;left:120px;top:540px">${a4dLink()}</div>
+  </div>` });
+
+/* ── 7. 검증(시연 C) ── */
+add({ ch: 7, chap: true, html: chCard("C", "시연 C · AI 초안을 원문과 대조", "AI 초안을 원문과 대조", ["상황과 지시", "일하는 순서", "결과 보는 법 · 틀릴 수 있는 곳"], 1) });
+
+add({ ch: 7, a4d: 1, run: { step: "seoul-c", label: "시연 C 원문 대조" }, html: (s) => sp(s, { title: "시연 C — 요약 초안을 원문과 한 문장씩",
+  sit: "AI가 「국토정책 Brief」 No.889(국토연구원, 8쪽)를 1쪽으로 요약 · <b class=\"warn\">숫자가 맞는지는 모름</b>",
+  lines: ["초안의 <b>숫자와 인용</b>을 원문 PDF와 한 문장씩 맞춰 보세요.",
+    "문장마다 <b>원문 몇 쪽</b>인지, <b>원문 문장</b>을 옆에 붙여 주세요."],
+  k: "미리 밝힘", note: "이 초안에는 <b class=\"warn\">오류를 일부러 넣어 둠</b> · 개수는 결과에서 공개 · 사람이 검토하면 걸리는 시간 예상 · 실행 1분 안팎" }) });
+
+add({ ch: 7, a4d: 1, run: { step: "seoul-c", label: "시연 C 원문 대조" }, html: (s) => `<div class="slide">${hd(s, "시연 C 일하는 순서 — 원문과 하나씩 대조")}
+  ${wf({ hIn: 76, hSt: 300, hOut: 76, inputs: ["원문: 「국토정책 Brief」 No.889(8쪽 PDF)", "AI 요약 초안(14문장, 오류를 일부러 넣음)", "규칙: 문장마다 원문 쪽 · 원문 문장"],
+    steps: [{ t: "쪽별 글로", who: "prog", d: "원문 PDF를 쪽마다 글로 바꿈" },
+      { t: "글자 대조", who: "prog", d: "초안의 숫자 · 인용을 쪽마다 대조" },
+      { t: "뜻 비교 · 판정", who: "chkai", d: "검수 AI가 문장마다 뜻을 비교해 판정" },
+      { t: "검수의 검수", who: "prog", d: "AI가 옮긴 원문 문장을 다시 글자 대조 · 한 장 화면" }],
+    outputs: ["<b class=\"gr\">검수 결과 한 장</b> — 문장별 판정 · 원문 쪽", "불일치 목록 — 초안과 원문 문장 나란히", "AI 판정의 재확인 결과"] })}
+  </div>` });
+
+add({ ch: 7, a4d: 1, html: (s) => res(s, { title: "시연 C 결과 보는 법", file: "demo_c_result.png", what: "검수 결과 한 장",
+  look: ["숫자 카드: 14문장 중 다른 문장 수", "빨간 줄부터 · 왼쪽 초안, 오른쪽 원문 그대로", "‘원문 쪽’ 하나를 PDF와 직접 확인", "정답 공개: 넣어 둔 오류 <b class=\"warn\">7개</b> · 잡은 것과 놓친 것"],
+  risk: ["프로그램은 글자만 봄 · 숫자 없는 정의 맞바꿈은 통과", "AI도 잘못 판정함 · 맞는 문장을 ‘쪽 틀림’으로 본 적 있음", "숫자는 맞고 말이 틀린 오류: ‘2.6배’(실제 2.6%p)"],
+  key: "AI 판정도 <span class=\"cy\">프로그램이 다시 확인</span>하고, 마지막 판단은 사람이 합니다." }) });
+
+/* ── 8. 리서치 결과(시연 D) ── */
+add({ ch: 8, a4d: 1, eb: "8. 리서치 결과(시연 D) — 3장에서 출발", html: (s) => res(s, { title: "시연 D 결과 — 출처를 단 보고서", file: "demo_d_report.png", what: "보고서 화면",
+  look: ["사실 확인 표부터: 확인됨 · 일부 다름 · 확인 안 됨 개수", "‘일부 다름’ 한 줄이 보고서에서 어떻게 고쳐졌는지", "참고자료 링크 하나를 직접 엶", "KOSIS 숫자 하나를 강사가 다시 조회"],
+  risk: ["출처가 맞아도 해석이 틀릴 수 있음(정의 · 시점 · 단위)", "이 보고서는 문헌 검토 장의 초안 · 결론 아님"] }) });
+
+add({ ch: 8, a4d: 1, eb: "8. 리서치 결과(시연 D) — 3장에서 출발", cut: CUT2, html: (s) => res(s, { title: "시연 D 사실 확인 표 함께 보기", file: "demo_d_factcheck.png", what: "사실 확인 표",
+  look: ["판정: 확인됨 · 일부 다름 · 확인 안 됨 · 원문 미확인 · 재인용 · 근거 없음", "기관 자료를 기사로 인용한 문장은 ‘재인용’", "원문 미확인 · 재인용 문장은 본문에서 뺌"],
+  risk: ["사실 확인도 AI가 함 · ‘확인됨’은 ‘AI가 그렇게 읽었다’는 뜻", "열리지 않는 공공 누리집이 많음 · 그 출처는 사람이 엶"],
+  key: "보고서와 함께 <span class=\"cy\">사실 확인 표</span>를 남깁니다." }) });
+
+/* ── 9. 정리 ── */
+add({ ch: 9, html: (s) => {
+  const R = [["지시", "목적 · 자료 위치 · 결과물 형식 · 하지 말 것을 적음"], ["자료", "원자료 출처와 기준일 기록 · 지표 정의와 계산 방식 기록"], ["숫자", "모든 숫자를 원문 쪽 · 조회 결과와 연결 · 단위와 반올림 확인"],
+             ["인용", "인용문과 원문 문자열 일치 · 조문 번호와 시행일 확인 · 기관 자료는 원문으로"], ["검수", "작성한 AI와 다른 AI · 프로그램이 대조 · 불일치 목록과 처리 결과 보관"], ["연구자", "결론 · 해석은 연구자가 작성 · 외부 제출 전 연구자가 최종 확인"]];
+  return `<div class="slide">${hd(s, "연구 품질 점검표")}
+  <div class="pn a-rise" ${d(.2)} style="left:60px;right:60px;top:116px;padding:10px 18px">
+    <table class="tb"><tr><th style="width:120px">단계</th><th>점검 항목</th><th style="width:60px;text-align:center">확인</th></tr>
+    ${R.map((r) => `<tr><td class="g">${r[0]}</td><td>${r[1]}</td><td class="bx">□</td></tr>`).join("")}</table></div>
+  <div class="note a-fade" ${d(1)} style="top:600px;font-size:19px"><span class="k">쓰는 법</span><span>AI 결과물을 보고서에 옮기기 전에 한 줄씩 확인 · 확인하지 못한 줄은 ‘확인 필요’로 남김</span></div>
+  </div>`; } });
+
+add({ ch: 9, html: (s) => `<div class="slide">${hd(s, "지킬 것 — 개인정보 · 보안 · 책임")}
+  <div style="position:absolute;left:60px;right:60px;top:122px;display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    ${[["개인정보", "개인정보 · 내부 자료는 넣지 않음", "AI 도구에 넣은 자료는 외부 서버로 전송됨"], ["보안", "기관 보안 지침에서 허용한 도구만 사용", "비공개 자료는 사용 전 담당 부서와 확인"],
+       ["책임", "AI 초안은 초안으로 표시", "결론 · 해석 · 서명은 연구자가 함"], ["기록", "지시문 · 실행 기록 · 대조표를 보관", "삭제 · 발송 · 결재처럼 되돌릴 수 없는 일은 사람이 직접 함"]].map((c, i) => `<div class="pn rel a-rise" ${d(.2 + i * .12)} style="padding:18px 24px;height:200px">
+      <div class="lab" style="font-size:19px">${c[0]}</div>
+      <div style="font-size:26px;font-weight:900;margin-top:8px;line-height:1.35">${c[1]}</div>
+      <div style="font-size:20px;line-height:1.5;color:var(--mu);margin-top:8px">${c[2]}</div></div>`).join("")}
+  </div>
+  <div class="keymsg a-wipe" ${d(1)} style="top:574px;font-size:25px">에이전트는 일을 빨리 하고, <span class="cy">연구 품질은 검증이 정합니다.</span></div>
+  </div>` });
+
+add({ ch: 9, eb: "END", html: () => `<div class="slide ch">
+  <div class="a-fade" ${d(.05)} style="position:absolute;left:120px;top:190px;font-size:22px;font-weight:700;letter-spacing:.2em;color:var(--cy)">END</div>
+  <div class="a-wipe" ${d(.2)} style="position:absolute;left:116px;top:228px;font-size:84px;font-weight:900;letter-spacing:-.02em">감사합니다</div>
+  <div class="a-grow" ${d(.6)} style="position:absolute;left:120px;top:352px;width:220px;height:4px;background:var(--cy);box-shadow:0 0 12px var(--cy)"></div>
+  <div class="a-rise" ${d(1)} style="position:absolute;left:120px;top:400px;font-size:23px;line-height:1.6;border-top:1px solid var(--line);padding-top:16px;width:820px">
+    <b>조상규</b> · 건축공간연구원 선임연구위원<br><span class="mono cy" style="font-size:19px">${lk("https://alris.auri.re.kr/", "alris.auri.re.kr")} · ${lk("https://burn001.github.io/", "burn001.github.io")}</span></div>
+  </div>` });
+
+/* ════════════ 발표자 시간표(T 키) ════════════ */
+const TT = [["10:00", "1. 열기 — 인사 · 오늘의 흐름", 5, 0], ["10:05", "2. 강사 · ALRIS <b>①</b>", 10, 1, 1], ["10:15", "3. 챗봇과 에이전트 · 틀리는 곳 · 검증 원칙 → <b>시연 D 출발</b>", 10, 2],
+  ["10:25", "4. 법령 근거 — 시연 A <b>③</b>", 15, 3, 1], ["10:40", "5. 연구용 도식 — 시연 V", 15, 4], ["10:55", "6. 한남3구역 재현 — 시연 B", 20, 5], ["11:15", "쉬는 시간 — 시연 D 상태 확인 · 막힌 시연 녹화본 준비", 10, 6],
+  ["11:25", "7. 검증 — 시연 C", 20, 7], ["11:45", "8. 리서치 결과 — 시연 D <b>②</b>", 10, 8, 1], ["11:55", "9. 정리 — 점검표 · 지킬 것", 5, 9]];
+function buildTT() {
+  const st = CH.map((_, c) => S.findIndex((x) => x.ch === c)), n = CH.map((_, c) => S.filter((x) => x.ch === c).length);
+  return `<div style="position:absolute;left:44px;top:26px;font-size:15px;font-weight:700;color:var(--cy);letter-spacing:.06em">발표자 전용 · T 닫기 · P 줄임 표시(⏱) 켜기/끄기</div>
+  <div style="position:absolute;left:44px;top:48px;font-size:30px;font-weight:900">시간표 — 2026. 12. 11.(금) 10:00~12:00 (${TT.reduce((a, r) => a + r[2], 0)}분)</div>
+  <div style="position:absolute;left:44px;top:100px;width:740px"><table><tr><th>시각</th><th>꼭지</th><th>분</th><th>장</th></tr>
+    ${TT.map((r) => `<tr class="${r[4] ? "cut" : ""}"><td class="t">${r[0]}</td><td>${r[1]}</td><td class="m">${r[2]}</td><td class="n">${st[r[3]] + 1}~${st[r[3]] + n[r[3]]}</td></tr>`).join("")}</table></div>
+  <div style="position:absolute;left:810px;right:40px;top:100px;display:flex;flex-direction:column;gap:12px">
+    <div class="pn rel" style="padding:12px 16px;border-color:var(--warn)"><div class="lab" style="color:var(--warn);font-size:15px">늦으면 줄이는 순서</div>
+      <div style="font-size:16.5px;line-height:1.55;margin-top:4px">① 2장 ALRIS → 5분(배운 세 가지만)<br>② 8장 시연 D → 결과 화면 1장<br>③ 시연 A → 국회 개정안 부분 뺌</div></div>
+    <div class="pn rel" style="padding:12px 16px"><div class="lab" style="font-size:15px">진행 메모</div>
+      <ul class="li" style="gap:5px;margin-top:6px">${["발표자 주소 …/#key=… → 시연 장 아래 [▶ 실행]", "AI 작업 화면 링크: …/#a4d=<주소> 로 한 번 열면 저장", "시연 D는 3장 끝(10:25 전)에 출발", "질의응답 장은 없음 · 시연 실행 중에 자유 질문", "쉬는 시간: 시연 D 상태 확인 · 안 끝나면 녹화본", "막힌 시연은 녹화본(recordings/)으로 바꿈"].map((x) => `<li style="font-size:15.5px;line-height:1.4">${x}</li>`).join("")}</ul></div>
+  </div>`;
+}
+
+/* ════════════ 재생 엔진 ════════════ */
+const layer = document.getElementById("layer"), canvas = document.getElementById("canvas"), stage = document.getElementById("stage"), deck = document.getElementById("deck");
+const RM = matchMedia("(prefers-reduced-motion: reduce)"), ttEl = document.getElementById("tt");
+let cur = -1;
+document.getElementById("ftl").textContent = "서울연구원 특강 · 연구 품질 향상을 위한 AI 에이전트 활용 · " + DAY;
+const prog = document.getElementById("prog");
+const chStart = CH.map((_, c) => S.findIndex((x) => x.ch === c));
+const chCount = CH.map((_, c) => S.filter((x) => x.ch === c).length);
+prog.innerHTML = CH.map((c, i) => `<div class="seg" data-ch="${i}" title="${c}" style="flex:${chCount[i]}"><i></i></div>`).join("");
+prog.addEventListener("click", (e) => { const sg = e.target.closest(".seg"); if (sg) go(chStart[+sg.dataset.ch]); });
+ttEl.innerHTML = buildTT();
+let pres = /[?&]p(=|&|$)/.test(location.search) || lsGet("pres") === "1";
+document.body.classList.toggle("pres", pres);
+function togglePres() { pres = !pres; document.body.classList.toggle("pres", pres); lsSet("pres", pres ? "1" : "0"); }
+function toggleTT(on) { const v = on === undefined ? !ttEl.classList.contains("on") : on; ttEl.classList.toggle("on", v); ttEl.setAttribute("aria-hidden", v ? "false" : "true"); }
+function prep(root) { root.querySelectorAll("[data-d]").forEach((el) => el.style.setProperty("--d", el.dataset.d + "s")); }
+function play(sl) {
+  if (!sl) return; clearTimeout(sl._end); sl.classList.remove("play");
+  if (RM.matches || document.hidden) return;
+  void sl.offsetWidth; sl.classList.add("play");
+  sl._end = setTimeout(() => { sl.classList.remove("play"); }, 4600);
+}
+function go(i) {
+  i = Math.max(0, Math.min(S.length - 1, i)); if (i === cur && layer.firstElementChild) return;
+  const old = layer.querySelector(".slide:not(.leave)");
+  if (old) { old.classList.remove("enter", "play"); old.classList.add("leave"); setTimeout(() => old.remove(), 460); }
+  cur = i; const sc = S[i];
+  const w = document.createElement("div"); w.innerHTML = sc.html(sc); const sl = w.firstElementChild;
+  if (sc.cut) { const c = document.createElement("div"); c.className = "cutmark"; c.textContent = "⏱ 줄일 수 있음 · " + sc.cut; sl.appendChild(c); }
+  layer.appendChild(sl); prep(sl);
+  if (!RM.matches) sl.classList.add("enter");
+  play(sl);
+  document.getElementById("ftc").textContent = CH[sc.ch];
+  document.getElementById("ftn").textContent = String(i + 1).padStart(2, "0") + " / " + S.length;
+  document.getElementById("pos").textContent = (i + 1) + " / " + S.length;
+  prog.querySelectorAll(".seg").forEach((sg, c) => { const st = chStart[c], n = chCount[c]; sg.firstElementChild.style.width = (i >= st + n ? 100 : i < st ? 0 : ((i - st + 1) / n * 100)) + "%"; });
+  try { history.replaceState(null, "", location.search + "#s" + (i + 1)); } catch (e) { location.hash = "s" + (i + 1); }
+  if (typeof actBuild === "function") actBuild();
+}
+document.getElementById("bPrev").onclick = () => go(cur - 1);
+document.getElementById("bNext").onclick = () => go(cur + 1);
+document.getElementById("bReplay").onclick = () => play(layer.querySelector(".slide:not(.leave)"));
+function toggleFull() { try { if (document.fullscreenElement) document.exitFullscreen(); else deck.requestFullscreen().catch(() => {}); } catch (e) {} }
+document.getElementById("bFull").onclick = toggleFull;
+function fit() {
+  const full = document.fullscreenElement === deck;
+  const pa = document.getElementById("pAct"), paH = pa && pa.parentNode !== deck ? pa.offsetHeight + 12 : 0;
+  const aw = full ? innerWidth : deck.clientWidth, ah = full ? innerHeight : Math.max(200, innerHeight - 90 - paH);
+  const k = Math.min(aw / 1280, ah / 720);
+  stage.style.width = 1280 * k + "px"; stage.style.height = 720 * k + "px"; canvas.style.transform = `scale(${k})`;
+}
+addEventListener("resize", fit); document.addEventListener("fullscreenchange", fit);
+if (window.ResizeObserver) new ResizeObserver(fit).observe(deck);
+/* 링크(a.lk · a.a4d) 클릭은 새 창으로만 — 다른 클릭 처리로 번지지 않게 */
+document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("a.lk, a.a4d")) e.stopPropagation(); }, true);
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (e.target.closest && e.target.closest("button, a") && (e.key === "Enter" || e.key === " ")) return;
+  const k = e.key;
+  if (k === "t" || k === "T") { toggleTT(); return; }
+  if (k === "p" || k === "P") { togglePres(); return; }
+  if (ttEl.classList.contains("on") && k === "Escape") { toggleTT(false); return; }
+  if (k === "ArrowRight" || k === "PageDown" || k === "Enter" || k === " ") { e.preventDefault(); go(cur + 1); }
+  else if (k === "ArrowLeft" || k === "PageUp" || k === "Backspace") { e.preventDefault(); go(cur - 1); }
+  else if (k === "Home") go(0); else if (k === "End") go(S.length - 1);
+  else if (k === "f" || k === "F") toggleFull();
+  else if (k === "r" || k === "R") play(layer.querySelector(".slide:not(.leave)"));
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) { const sl = layer.querySelector(".slide"); if (sl) sl.classList.remove("play"); } });
+function fromHash() { const m = /^#s(\d+)$/.exec(location.hash); return m ? +m[1] - 1 : 0; }
+addEventListener("hashchange", () => { const i = fromHash(); if (i !== cur) go(i); });
+
+/* ════════════ 진행기(러너 /conduct/*) · 발표자 단추 줄 — 공주 덱에서 가져옴 ════════════
+   발표자 키로 연 덱에서만 만듦(키 없는 공개 덱에서는 아무것도 만들지 않음).
+   ① 러너 연결: 이 PC http://localhost:8790/health → 안 되면 RUNNER_REG_API/runner-url(발표자 키)의 터널 주소 + X-Presenter-Key
+   ② 장을 넘기는 것만으로는 아무것도 보내지 않음. 장의 run {step, label} 이 곧 [▶ 실행] 단추 → 눌러야만 POST /conduct/goto {step, send:true}
+   ③ 단추 줄 왼쪽: 진행기 상태(세션 점 · 지금 단계 · 걸린 시간) · [단계 ▾](Shift+N, 고른 뒤 확인을 눌러야 보냄)
+   시험용: ?dry → 러너로 POST 하지 않고 콘솔에만 · ?runnerRemote → localhost 를 건너뛰고 터널로 */
+const CD_ON = !!crKey;
+const CR_DRY = CD_ON && /[?&]dry(=|&|$)/.test(location.search);
+function cdDryLog(what, body) { console.log("[dry]", what, JSON.stringify(body || {})); (window.__cdDry = window.__cdDry || []).push({ what, body, at: Date.now() }); }
+const CD_SKIP_LOCAL = /[?&]runnerRemote(=|&|$)/.test(location.search);
+const RN_LOCAL = "http://localhost:8790";
+const rn = { base: RN_LOCAL, remote: false, ready: null, why: "" };
+function cdT(url, opt, ms) {
+  const c = window.AbortController ? new AbortController() : null, t = c ? setTimeout(() => c.abort(), ms || 4000) : null;
+  opt = Object.assign({ cache: "no-store" }, opt || {}); if (c) opt.signal = c.signal;
+  return fetch(url, opt).finally(() => { if (t) clearTimeout(t); });
+}
+function rnProbe(base, remote) { return cdT(base + "/health", { headers: remote ? { "X-Presenter-Key": crKey } : {} }, remote ? 9000 : 2500).then((r) => r.ok, () => false); }
+function rnSet(base, remote, why) { rn.base = base; rn.remote = remote; rn.why = why || ""; return rn; }
+function rnResolve() {
+  if (rn.ready) return rn.ready;
+  const p = (CD_SKIP_LOCAL ? Promise.resolve(false) : rnProbe(RN_LOCAL, false)).then((ok) => {
+    if (ok) return rnSet(RN_LOCAL, false);
+    if (!RUNNER_REG_API) return rnSet(RN_LOCAL, false, "no-remote");
+    return cdT(RUNNER_REG_API + "/runner-url", { headers: { "X-Presenter-Key": crKey } }, 6000).then((r) => r.ok ? r.json() : null)
+      .then((j) => (j && j.runner && j.runner.url) || "", () => "")
+      .then((u) => u ? rnProbe(u, true).then((ok2) => ok2 ? rnSet(u, true) : rnSet(RN_LOCAL, false, "remote-down")) : rnSet(RN_LOCAL, false, "no-remote"));
+  });
+  rn.ready = p;
+  p.then(() => { if (rn.why) setTimeout(() => { if (rn.ready === p) rn.ready = null; }, 20000); });   // 러너 · 터널을 나중에 켠 경우 20초 뒤 다시 찾음
+  return p;
+}
+function rnFetch(path, opt) {
+  return rnResolve().then(() => {
+    const o = Object.assign({}, opt || {});
+    if (rn.remote) o.headers = Object.assign({}, o.headers || {}, { "X-Presenter-Key": crKey });
+    return cdT(rn.base + path, o, o.method === "POST" ? 30000 : 9000).then((r) => {
+      if (rn.remote && (r.status === 530 || r.status === 502 || r.status === 1033)) rn.ready = null;   // 터널 주소가 바뀌었거나 끊김
+      return r;
+    }, (e) => { rn.ready = null; throw e; });
+  });
+}
+function cdPost(path, body) {
+  if (CR_DRY) { cdDryLog("runner " + path, body); return Promise.resolve({ ok: true, status: 200, j: { ok: true, dry: true } }); }
+  return rnFetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) })
+    .then((r) => r.json().catch(() => ({})).then((j) => ({ ok: r.ok, status: r.status, j })));
+}
+window.__cdRunner = () => ({ base: rn.base, remote: rn.remote, why: rn.why });
+
+/* 장 → 진행기 단계: 장의 run {step, label} (seoul-a · seoul-b · seoul-c · seoul-d) */
+const CD_STEPS = [], CD_AT = {};
+S.forEach((s, i) => { if (!s.run) return; let e = CD_STEPS.find((x) => x.step === s.run.step); if (!e) { e = Object.assign({ slides: [] }, s.run); CD_STEPS.push(e); } CD_AT[i] = e; e.slides.push(i + 1); });
+window.__cdMap = CD_STEPS.map((e) => ({ step: e.step, slides: e.slides }));
+
+let CD = null, cdSkew = 0, cdFail = false, cdPosting = "", cdMsg = "", cdMsgT = null;
+const cdFmt = (ms) => { const s = Math.max(0, Math.round((ms || 0) / 1000)); return Math.floor(s / 60) + ":" + ("0" + s % 60).slice(-2); };
+const cdNow = () => Date.now() + cdSkew;
+function cdNote(t) { cdMsg = t; clearTimeout(cdMsgT); cdMsgT = setTimeout(() => { cdMsg = ""; actPaint(); }, 7000); actPaint(); }
+function cdBusy(s) { if (!s || !s.session || !s.session.online) return "offline"; if (s.busy) return "busy"; return ""; }
+function cdLoad() {
+  if (!CD_ON) return Promise.resolve();
+  return rnFetch("/conduct/state", { cache: "no-store" }).then((r) => { if (r.status === 404) throw new Error("nf"); return r.json(); })
+    .then((j) => { CD = j; cdSkew = (j.now || Date.now()) - Date.now(); cdFail = false; actPaint(); }, () => { cdFail = true; actPaint(); });
+}
+async function cdRun(e, force) {   // [▶ 실행: …] — 누를 때만
+  if (!CD || cdPosting) return;
+  cdPosting = e.step; actPaint();
+  try {
+    const body = { step: e.step, send: true }; if (force) body.force = true;
+    const r = await cdPost("/conduct/goto", body);
+    cdNote(r.ok ? e.label + " 보냄" : (r.j.message || r.j.error || "실패 " + r.status));
+  } catch (err) { cdNote("러너에 연결하지 못했습니다"); }
+  cdPosting = ""; await cdLoad();
+}
+function stepView(e) {
+  if (!CD) return { dis: true, txt: "▶ 실행: " + e.label, note: cdFail ? "러너 연결 안 됨" : "러너 확인 중…" };
+  if (cdPosting === e.step) return { dis: true, cls: "run", txt: "보내는 중… " + e.label };
+  const c = CD.current, b = cdBusy(CD);
+  if (c && c.id === e.step && (c.status === "sent" || c.status === "working")) return { dis: true, cls: "run", txt: "● 실행 중 · " + cdFmt(cdNow() - c.sentAt) };
+  const hs = (CD.history || []).filter((h) => h.id === e.step), h = hs[hs.length - 1];
+  const done = h && h.status === "done";
+  const v = done ? { cls: "done", txt: "✓ 완료 · " + cdFmt(h.durationMs) + " — 다시 실행", again: true } : { txt: "▶ 실행: " + e.label + (h ? " (다시)" : ""), again: !!h };
+  if (b === "offline") return Object.assign(v, { dis: true, note: "AI 세션 꺼짐" });
+  if (b) return Object.assign(v, { dis: true, note: "앞 작업 진행 중 — 끝나면 누르세요" });
+  return v;
+}
+function cdStatus() {
+  if (cdFail || !CD) return { cls: "off", txt: cdFail ? "진행기 ✕ 러너 연결 안 됨" + (rn.why === "no-remote" ? " (이 PC 8790 꺼짐 · 원격 주소 없음)" : rn.why === "remote-down" ? " (터널 응답 없음)" : "") : "진행기 확인 중…" };
+  const s = CD.session || {}, c = CD.current, wk = CD.busy || s.status === "busy";
+  let txt = rn.remote ? "진행기(원격) · " : "진행기 · ";
+  if (!s.online) txt += "AI 세션 꺼짐 · ";
+  if (c) {
+    const st = { sent: "보내는 중", working: "일하는 중", done: "끝", undelivered: "전달 확인 안 됨" }[c.status] || c.status;
+    txt += (c.short || c.title || c.id) + " " + st + " " + cdFmt(c.status === "done" ? c.durationMs : cdNow() - c.sentAt);
+  } else txt += "아직 보낸 단계 없음";
+  return { cls: !s.online ? "off" : wk ? "busy" : "on", txt: txt + (cdMsg ? " · " + cdMsg : "") };
+}
+const pAct = CD_ON ? document.createElement("div") : null;
+let actItems = [], actSlide = -1, actH = 0;
+if (pAct) {
+  pAct.id = "pAct"; pAct.setAttribute("role", "toolbar"); pAct.setAttribute("aria-label", "발표자 단추");
+  pAct.innerHTML = '<div id="cdChip" class="off"><i></i><span class="t"></span><button type="button" class="pk" title="단계 고르기 (Shift+N) — 고른 뒤 확인을 눌러야 보냄">단계 ▾</button></div><div class="acts"></div><span class="an"></span><div id="cdPick"></div>';
+  deck.parentNode.insertBefore(pAct, deck.nextSibling);
+  pAct.querySelector(".pk").onclick = (ev) => { ev.stopPropagation(); ev.currentTarget.blur(); cdPickToggle(); };
+  document.addEventListener("fullscreenchange", () => { const inFs = document.fullscreenElement === deck; if (inFs && pAct.parentNode !== deck) deck.appendChild(pAct); else if (!inFs && pAct.parentNode === deck) deck.parentNode.insertBefore(pAct, deck.nextSibling); fit(); });
+}
+function actBtn(cls, onclick) { const b = document.createElement("button"); b.type = "button"; b.className = "ab " + (cls || ""); b.onclick = (ev) => { ev.stopPropagation(); b.blur(); onclick(); }; pAct.querySelector(".acts").appendChild(b); return b; }
+function actBuild() {
+  if (!pAct) return;
+  actSlide = cur; actItems = []; pAct.querySelector(".acts").textContent = "";
+  const e = CD_AT[cur];
+  if (e) {
+    const b = actBtn("", () => { const v = stepView(e); if (v.dis) return; if (v.again && !confirm(e.label + "을(를) 이미 실행했습니다. 다시 실행할까요?")) return; cdRun(e); });
+    actItems.push(() => { const v = stepView(e); b.textContent = v.txt; b.className = "ab " + (v.cls || ""); b.disabled = !!v.dis; return v.note || ""; });
+  }
+  actPaint();
+}
+function actPaint() {
+  if (!pAct) return;
+  if (actSlide !== cur) return actBuild();
+  const st = cdStatus(), ch = pAct.querySelector("#cdChip");
+  ch.className = st.cls; ch.querySelector(".t").textContent = st.txt;
+  pAct.querySelector(".an").textContent = actItems.map((f) => f()).filter(Boolean).join(" · ");
+  if (cdPick.classList.contains("on")) cdPickPaint();
+  if (pAct.offsetHeight !== actH) { actH = pAct.offsetHeight; fit(); }
+}
+const cdPick = pAct ? pAct.querySelector("#cdPick") : { classList: { contains: () => false } };
+function cdPickToggle(on) { if (!pAct) return; const v = on === undefined ? !cdPick.classList.contains("on") : on; cdPick.classList.toggle("on", v); if (v) cdPickPaint(); }
+function cdPickPaint() {
+  cdPick.textContent = "";
+  const h = document.createElement("div"); h.className = "h"; h.textContent = "보낼 단계 고르기 — 누르면 확인 뒤 보냄 · Esc 닫기"; cdPick.appendChild(h);
+  const list = (CD && CD.steps && CD.steps.length) ? CD.steps.map((x, i) => ({ id: x.id, title: x.title || x.id, short: x.short, i: x.i == null ? i : x.i }))
+    : CD_STEPS.map((x, i) => ({ id: x.step, title: x.label, i }));
+  list.forEach((x) => {
+    const b = document.createElement("button"); b.type = "button";
+    const done = CD && (CD.history || []).some((hh) => hh.id === x.id && hh.status === "done"), ent = CD_STEPS.find((e) => e.step === x.id);
+    b.innerHTML = "<em>" + (x.i + 1) + "</em>"; b.appendChild(document.createTextNode((done ? "✓ " : "") + x.title));
+    if (ent && ent.slides) { const sm = document.createElement("small"); sm.textContent = ent.slides.join("·") + "장"; b.appendChild(sm); }
+    b.onclick = (ev) => {
+      ev.stopPropagation(); cdPickToggle(false);
+      if (!CD) { cdNote("러너에 연결되지 않았습니다"); return; }
+      const busy = cdBusy(CD);
+      if (busy === "offline") { cdNote("AI 세션 꺼짐"); return; }
+      if (!confirm("「" + x.title + "」을(를) 지금 AI 세션에 보낼까요?" + (busy ? "\n\n⚠ AI가 아직 앞 작업을 하고 있습니다. 보내면 작업 중간에 끼어듭니다." : ""))) return;
+      cdRun({ step: x.id, label: x.short || x.title }, !!busy);
+    };
+    cdPick.appendChild(b);
+  });
+  if (!CD) { const e = document.createElement("div"); e.className = "h"; e.textContent = "러너에 연결되지 않았습니다"; cdPick.appendChild(e); }
+}
+if (CD_ON) {
+  document.addEventListener("keydown", (e) => {
+    if (e.target.closest && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (e.key === "N" && e.shiftKey) { e.preventDefault(); e.stopImmediatePropagation(); cdPickToggle(); }
+    else if (e.key === "Escape" && cdPick.classList.contains("on")) { e.stopImmediatePropagation(); cdPickToggle(false); }
+  }, true);
+  document.addEventListener("click", (e) => { if (cdPick.classList.contains("on") && !cdPick.contains(e.target)) cdPickToggle(false); });
+  console.log("[진행기] 장 → 단계", window.__cdMap.map((x) => x.step + ": " + x.slides.join("·") + "장").join(" | ") + (CR_DRY ? " · dry" : ""));
+  cdLoad();
+  setInterval(() => { if (!document.hidden) cdLoad(); }, 3000);
+  setInterval(() => { if (CD && !document.hidden) actPaint(); }, 1000);
+}
+fit(); go(fromHash());
+</script>
+</body>
+</html>
